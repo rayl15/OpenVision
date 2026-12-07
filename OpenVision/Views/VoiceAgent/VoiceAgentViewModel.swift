@@ -1089,7 +1089,7 @@ final class VoiceAgentViewModel: ObservableObject {
             ConversationManager.shared.startNewConversation()
             ConversationContext.shared.clear()
             if settingsManager.settings.aiBackend == .openClaw {
-                OpenClawService.shared.startNewConversation()
+                await OpenClawService.shared.startNewConversation()
             }
         }
         AppleFoundationService.shared.resetContext()
