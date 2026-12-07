@@ -25,7 +25,7 @@ OpenVision/
 │   ├── TTS/             Apple TTS, Kokoro (on-device) and cloud voices (Grok, OpenAI)
 │   ├── Voice/           Wake word + speech recognition (VoiceCommandService)
 │   ├── Vision/          Face recognition (Apple Vision)
-│   └── Web/             Web search (Tavily / DuckDuckGo)
+│   └── Web/             Web search (Tavily / Keenable, opt-in / DuckDuckGo)
 ├── Views/               SwiftUI. MVVM: Views render; ViewModels orchestrate.
 │   └── VoiceAgent/      VoiceAgentView (UI) + VoiceAgentViewModel (all orchestration)
 └── Utilities/           Small helpers

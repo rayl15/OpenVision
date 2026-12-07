@@ -78,6 +78,7 @@ With **SmolVLM2** selected as your local model, **"Ok Vision, take a photo and t
 ### Agentic Web Search — Real Live Information
 - The models **search the web whenever they're unsure or asked about current things** — news, weather, prices, scores — and never answer "I can't access real-time data" without trying.
 - **Tavily** (free tier) returns real live content for the model to summarize; **DuckDuckGo** is the keyless fallback.
+- **Keenable** (optional, off by default) can be turned on in Settings → Web Search. It works without a key and runs after Tavily, before DuckDuckGo. When on, queries go to Keenable, which logs them ([data policy](https://docs.keenable.ai/data-privacy)).
 - Smart flow: local models **reformulate + retry** a weak query; the OpenAI and Grok backends run a real **function-calling loop** (call `web_search` → refine → answer).
 
 ### Conversation Memory
@@ -359,7 +360,7 @@ Face recognition, web search, and conversation memory all run on the **on-device
 | **AI Backend** | Choose Local (MLX), Apple Intelligence, OpenClaw, Gemini Live, OpenAI, Grok, or Hermes |
 | **Local (MLX)** | Pick a model (Bonsai 8B, Qwen 2.5, Gemma, SmolVLM), download it, or **delete to reclaim storage**. **Bonsai 8B** is an 8B model in 1.28 GB; **SmolVLM2** adds on-device photo + live video |
 | **Apple Intelligence** | On-device model status (no key or download needed; iOS 26+) |
-| **Web Search** | **Tavily** key for real live results (news/prices/scores); DuckDuckGo fallback |
+| **Web Search** | **Tavily** key for real live results (news/prices/scores); optional **Keenable** toggle (key optional); DuckDuckGo fallback |
 | **OpenClaw Gateway** | WebSocket URL (e.g., `wss://localhost:18789`) |
 | **OpenClaw Token** | Authentication token |
 | **Gemini API Key** | Google API key |
@@ -582,6 +583,7 @@ MIT License - see [LICENSE](LICENSE) for details.
 - [OpenAI](https://platform.openai.com) - GPT-4o text + vision, and `gpt-4o-mini-tts` cloud voice
 - [xAI](https://docs.x.ai) - Grok text + vision, and Grok cloud voice
 - [Tavily](https://tavily.com) - Live web search built for AI assistants
+- [Keenable](https://keenable.ai) - Optional web search, works without a key
 - [DuckDuckGo](https://duckduckgo.com) - Keyless web-search fallback
 
 ---
