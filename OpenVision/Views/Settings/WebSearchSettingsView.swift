@@ -25,7 +25,10 @@ struct WebSearchSettingsView: View {
                 Text("Tavily (recommended)")
             } footer: {
                 if apiKey.trimmingCharacters(in: .whitespaces).isEmpty {
-                    Label("No key — web search falls back to DuckDuckGo, which is weak for live news, prices, and scores.", systemImage: "info.circle")
+                    Label(keenableEnabled
+                          ? "No key — web search uses Keenable, then DuckDuckGo if Keenable has no answer."
+                          : "No key — web search falls back to DuckDuckGo, which is weak for live news, prices, and scores.",
+                          systemImage: "info.circle")
                         .font(.caption).foregroundColor(.secondary)
                 } else {
                     Label("Tavily configured — live web content enabled.", systemImage: "checkmark.circle.fill")
