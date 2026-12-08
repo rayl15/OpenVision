@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added (web search)
+- **Keenable web search** (optional, off by default): Settings → Web Search → Search with Keenable. Runs after Tavily (if a key is set) and before DuckDuckGo, with a 3.5 s cap so the DuckDuckGo fallbacks still answer quickly. Works without a key; an optional Keenable key is stored in the Keychain like the others. The settings screen says that queries go to Keenable when it's on and links its data policy (#78)
+
 ### Fixed (meeting notes, from the PR #76 review)
 - "Don't record this meeting" started recording: a start command may now contain only the phrase and filler words
 - New words after a stop phrase ("…stop transcribing, please") now restart the 1.5 s pause instead of stopping early

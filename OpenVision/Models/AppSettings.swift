@@ -246,6 +246,13 @@ struct AppSettings: Codable, Equatable {
     /// LLMs) as the primary source, falling back to keyless DuckDuckGo otherwise.
     var tavilyAPIKey: String = ""
 
+    /// Keenable web search. Off by default because it sends queries to Keenable; when on, it runs
+    /// after Tavily (if a Tavily key is set) and before DuckDuckGo.
+    var keenableSearchEnabled: Bool = false
+
+    /// Optional Keenable API key. Empty uses Keenable's public endpoint, which needs no key.
+    var keenableAPIKey: String = ""
+
     // MARK: - Local Gemma Configuration
 
     /// HuggingFace repo id of the on-device Gemma 4 model to load.

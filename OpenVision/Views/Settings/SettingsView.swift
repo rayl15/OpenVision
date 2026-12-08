@@ -37,7 +37,7 @@ struct SettingsView: View {
                         HStack {
                             Label("Web Search", systemImage: "magnifyingglass")
                             Spacer()
-                            Text(settingsManager.settings.tavilyAPIKey.isEmpty ? "DuckDuckGo" : "Tavily")
+                            Text(webSearchSummary)
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                         }
@@ -157,6 +157,15 @@ struct SettingsView: View {
             }
             .navigationTitle("Settings")
         }
+    }
+
+    // MARK: - Helpers
+
+    /// The first source the search cascade tries.
+    private var webSearchSummary: String {
+        if !settingsManager.settings.tavilyAPIKey.isEmpty { return "Tavily" }
+        if settingsManager.settings.keenableSearchEnabled { return "Keenable" }
+        return "DuckDuckGo"
     }
 }
 

@@ -19,6 +19,7 @@ enum SettingsSecrets {
         ("grokAPIKey", \.grokAPIKey),
         ("hermesAPIKey", \.hermesAPIKey),
         ("tavilyAPIKey", \.tavilyAPIKey),
+        ("keenableAPIKey", \.keenableAPIKey),
         ("telemetryToken", \.telemetryToken),
         ("telemetryPassword", \.telemetryPassword),
     ]

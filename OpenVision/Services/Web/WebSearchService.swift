@@ -1,7 +1,8 @@
 // OpenVision - WebSearchService.swift
-// Free web search via DuckDuckGo — no API key.
+// Web search cascade: Tavily (when a key is set), then Keenable (only when turned on in
+// Settings → Web Search), then free DuckDuckGo with no API key.
 //
-// Two-stage: (1) the Instant Answer API for clean facts/definitions/calculations, then
+// DuckDuckGo is two-stage: (1) the Instant Answer API for clean facts/definitions/calculations, then
 // (2) the real search endpoint (html.duckduckgo.com) parsed for result snippets, which DOES
 // carry live/current results (news, scores, etc.). The caller (Gemma) summarizes the snippets.
 //
@@ -21,11 +22,16 @@ enum WebSearchService {
         if let tavily = await tavilySearch(trimmed), !tavily.isEmpty {
             return tavily
         }
-        // 2) DuckDuckGo Instant Answer — clean facts / definitions / math (no key).
+        // 2) Keenable — only if the user turned it on. Off by default, since it sends the
+        //    query to another third party. Works without a key; a key is optional.
+        if let keenable = await keenableSearch(trimmed), !keenable.isEmpty {
+            return keenable
+        }
+        // 3) DuckDuckGo Instant Answer — clean facts / definitions / math (no key).
         if let instant = await instantAnswer(trimmed), !instant.isEmpty {
             return instant
         }
-        // 3) DuckDuckGo HTML result snippets (no key; weak for live data).
+        // 4) DuckDuckGo HTML result snippets (no key; weak for live data).
         return await htmlResults(trimmed)
     }
 
@@ -80,6 +86,43 @@ enum WebSearchService {
             return combined.isEmpty ? nil : combined
         } catch {
             NSLog("[OV] Tavily error: %@", "\(error)")
+            return nil
+        }
+    }
+
+    // MARK: - Keenable (opt-in)
+
+    /// Own session so the short timeout caps the whole call, not just the gap between packets:
+    /// a slow or rate-limited reply mustn't hold up the spoken answer before DuckDuckGo runs.
+    private static let keenableSession: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = KeenableSearch.timeout
+        config.timeoutIntervalForResource = KeenableSearch.timeout
+        return URLSession(configuration: config)
+    }()
+
+    private static func keenableSearch(_ query: String) async -> String? {
+        let (enabled, key) = await MainActor.run {
+            (SettingsManager.shared.settings.keenableSearchEnabled,
+             SettingsManager.shared.settings.keenableAPIKey.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        guard enabled else { return nil }
+        do {
+            let (data, response) = try await keenableSession.data(for: KeenableSearch.request(query: query, apiKey: key))
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            switch KeenableSearch.parse(data, status: status) {
+            case .text(let text, let count):
+                NSLog("[OV] Keenable hit: %d chars (%d results) for \"%@\"", text.count, count, query)
+                return text
+            case .noResults:
+                NSLog("[OV] Keenable: no results for \"%@\"", query)
+                return nil
+            case .failed:
+                NSLog("[OV] Keenable unavailable (HTTP %d)", status)
+                return nil
+            }
+        } catch {
+            NSLog("[OV] Keenable error: %@", "\(error)")
             return nil
         }
     }
@@ -170,5 +213,85 @@ enum WebSearchService {
                         "&#x27;": "'", "&#39;": "'", "&#x2F;": "/", "&nbsp;": " "]
         for (k, v) in entities { out = out.replacingOccurrences(of: k, with: v) }
         return out.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+// MARK: - Keenable request and response
+
+/// Keenable's REST search (https://docs.keenable.ai/api-reference/search). Pure request building
+/// and response mapping, kept apart from the network call so tests can feed it canned JSON.
+///
+/// Without a key it calls the public endpoint, which needs no account and is limited per IP
+/// address. With a key it calls the keyed endpoint. On Keenable's default data policy the query
+/// is logged either way (https://docs.keenable.ai/data-privacy).
+enum KeenableSearch {
+
+    static let keyedURL = URL(string: "https://api.keenable.ai/v1/search")!
+    static let publicURL = URL(string: "https://api.keenable.ai/v1/search/public")!
+
+    /// Seconds for the whole call. Short on purpose: the DuckDuckGo fallbacks still run after it.
+    static let timeout: TimeInterval = 3.5
+
+    /// Results handed to the model, and characters per result. Same budget as the Tavily path,
+    /// which keeps the payload inside Apple Intelligence's 4096-token context.
+    static let maxResults = 4
+    static let snippetLength = 350
+    static let maxTotalLength = 2600
+
+    enum Outcome: Equatable {
+        /// Text for the model, and how many results went into it.
+        case text(String, count: Int)
+        /// A valid reply with nothing usable in it.
+        case noResults
+        /// HTTP error (429 rate limit included) or a body that isn't a search response.
+        case failed
+    }
+
+    static func request(query: String, apiKey: String) -> URLRequest {
+        var request = URLRequest(url: apiKey.isEmpty ? publicURL : keyedURL)
+        request.httpMethod = "POST"
+        request.timeoutInterval = timeout
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if apiKey.isEmpty {
+            // The public endpoint asks callers to name the app.
+            request.setValue("OpenVision", forHTTPHeaderField: "X-Keenable-Title")
+        } else {
+            request.setValue(apiKey, forHTTPHeaderField: "X-API-Key")
+        }
+        let body: [String: Any] = [
+            "query": query,
+            "mode": "realtime",
+            "max_results": maxResults,
+            "snippet_max_length": snippetLength,
+            // Card links expire after a day; plain result URLs don't.
+            "disable_cards": true
+        ]
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        return request
+    }
+
+    static func parse(_ data: Data, status: Int) -> Outcome {
+        guard (200..<300).contains(status),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let results = json["results"] as? [[String: Any]] else {
+            return .failed
+        }
+        var parts: [String] = []
+        for r in results {
+            let title = clean((r["title"] as? String) ?? "")
+            let snippet = clean((r["snippet"] as? String) ?? "")
+            guard !snippet.isEmpty else { continue }
+            let capped = String(snippet.prefix(snippetLength))
+            parts.append(title.isEmpty ? capped : "\(title): \(capped)")
+            if parts.count == maxResults { break }
+        }
+        guard !parts.isEmpty else { return .noResults }
+        return .text(String(parts.joined(separator: "\n").prefix(maxTotalLength)), count: parts.count)
+    }
+
+    /// Snippets can carry newlines and runs of spaces from the page; one line per result reads
+    /// better when spoken and costs fewer tokens.
+    private static func clean(_ s: String) -> String {
+        s.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
     }
 }
