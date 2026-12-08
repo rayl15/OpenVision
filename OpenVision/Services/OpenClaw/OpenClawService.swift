@@ -85,6 +85,11 @@ final class OpenClawService: ObservableObject {
     private var requestCounter: Int = 0
     private var pendingRequests: [String: CheckedContinuation<OpenClawResponse, Error>] = [:]
     private var receiveTask: Task<Void, Never>?
+    private var connectionGeneration = 0
+    private var isResettingConversation = false
+    private var activeRunIds: Set<String> = []
+    private var invalidatedRunIds: Set<String> = []
+    private var invalidatedRunOrder: [String] = []
 
     // MARK: - Reconnection
 
@@ -337,6 +342,7 @@ final class OpenClawService: ObservableObject {
 
     /// Close WebSocket without changing state
     private func closeWebSocket() {
+        connectionGeneration &+= 1
         receiveTask?.cancel()
         receiveTask = nil
 
@@ -390,8 +396,43 @@ final class OpenClawService: ObservableObject {
     /// Session key for conversation continuity
     private static var sessionKey = "openvision-\(UUID().uuidString.prefix(8))"
 
+    /// Cancel the old gateway run and replace its event stream before rotating the session key.
+    func startNewConversation() async {
+        guard !isResettingConversation else { return }
+        isResettingConversation = true
+        defer { isResettingConversation = false }
+
+        let wasConnected = connectionState.isUsable
+        let hadActiveWork = isProcessing || isToolRunning || !activeRunIds.isEmpty
+        invalidateActiveRuns()
+        accumulatedResponse = ""
+        isProcessing = false
+        isToolRunning = false
+        currentToolName = nil
+        onProcessingChanged?(false)
+        onToolStatusChanged?(nil, false)
+
+        if wasConnected && hadActiveWork {
+            _ = try? await sendRequest(method: .cancelRun, params: [:])
+        }
+
+        Self.sessionKey = "openvision-\(UUID().uuidString.prefix(8))"
+        guard wasConnected else { return }
+
+        stopHeartbeat()
+        transition(to: .connecting)
+        do {
+            try await performConnect()
+        } catch {
+            print("[OpenClaw] Couldn't reconnect after conversation reset: \(error)")
+        }
+    }
+
     /// Send a text message to the AI agent
     func sendMessage(_ text: String, imageData: Data? = nil) async throws {
+        guard !isResettingConversation else {
+            throw AIBackendError.requestFailed("Conversation reset is in progress")
+        }
         guard connectionState.isUsable else {
             throw AIBackendError.notConnected
         }
@@ -453,7 +494,7 @@ final class OpenClawService: ObservableObject {
 
     /// Send tool result back to OpenClaw
     func sendToolResult(callId: String, result: String) async throws {
-        guard connectionState.isUsable else { return }
+        guard !isResettingConversation, connectionState.isUsable else { return }
 
         let params: [String: Any] = [
             "callId": callId,
@@ -503,15 +544,25 @@ final class OpenClawService: ObservableObject {
 
     /// Start receiving messages from WebSocket
     private func startReceiving() {
+        guard let webSocket else { return }
+        let generation = connectionGeneration
         receiveTask = Task { [weak self] in
             while !Task.isCancelled {
-                guard let self = self, let webSocket = self.webSocket else { break }
+                guard let self,
+                      Self.isCurrentConnection(receivedGeneration: generation, currentGeneration: self.connectionGeneration) else {
+                    break
+                }
 
                 do {
                     let message = try await webSocket.receive()
-                    await self.handleMessage(message)
+                    guard !Task.isCancelled,
+                          Self.isCurrentConnection(receivedGeneration: generation, currentGeneration: self.connectionGeneration) else {
+                        break
+                    }
+                    await self.handleMessage(message, connectionGeneration: generation)
                 } catch {
-                    if !Task.isCancelled {
+                    if !Task.isCancelled,
+                       Self.isCurrentConnection(receivedGeneration: generation, currentGeneration: self.connectionGeneration) {
                         await self.handleConnectionDrop(error: error)
                     }
                     break
@@ -521,7 +572,14 @@ final class OpenClawService: ObservableObject {
     }
 
     /// Handle incoming WebSocket message
-    private func handleMessage(_ message: URLSessionWebSocketTask.Message) async {
+    private func handleMessage(
+        _ message: URLSessionWebSocketTask.Message,
+        connectionGeneration: Int
+    ) async {
+        guard Self.isCurrentConnection(
+            receivedGeneration: connectionGeneration,
+            currentGeneration: self.connectionGeneration
+        ) else { return }
         let data: Data
 
         switch message {
@@ -563,12 +621,57 @@ final class OpenClawService: ObservableObject {
     /// Accumulated response text for streaming
     private var accumulatedResponse: String = ""
 
+    private func invalidateRun(_ runId: String) {
+        activeRunIds.remove(runId)
+        guard invalidatedRunIds.insert(runId).inserted else { return }
+        invalidatedRunOrder.append(runId)
+        while invalidatedRunOrder.count > 32 {
+            invalidatedRunIds.remove(invalidatedRunOrder.removeFirst())
+        }
+    }
+
+    private func invalidateActiveRuns() {
+        let runIds = activeRunIds
+        for runId in runIds {
+            invalidateRun(runId)
+        }
+    }
+
+    nonisolated static func isCurrentConnection(
+        receivedGeneration: Int,
+        currentGeneration: Int
+    ) -> Bool {
+        receivedGeneration == currentGeneration
+    }
+
+    nonisolated static func acceptsEvent(
+        sessionKey eventSessionKey: String?,
+        currentSessionKey: String,
+        runId: String?,
+        invalidatedRunIds: Set<String>
+    ) -> Bool {
+        if let runId, invalidatedRunIds.contains(runId) { return false }
+        guard let eventSessionKey else { return true }
+        return eventSessionKey == currentSessionKey ||
+            eventSessionKey.hasSuffix(":\(currentSessionKey)")
+    }
+
     /// Handle event from server
     private func handleEvent(_ event: OpenClawEvent) {
+        guard !isResettingConversation else { return }
         guard let payload = event.payload else {
             print("[OpenClaw] Event without payload: \(event.event)")
             return
         }
+
+        let runId = payload["runId"]?.stringValue
+        guard Self.acceptsEvent(
+            sessionKey: payload["sessionKey"]?.stringValue,
+            currentSessionKey: Self.sessionKey,
+            runId: runId,
+            invalidatedRunIds: invalidatedRunIds
+        ) else { return }
+        if let runId { activeRunIds.insert(runId) }
 
         switch event.event {
         case "agent":
@@ -661,7 +764,8 @@ final class OpenClawService: ObservableObject {
                     print("[OpenClaw] No response text found!")
                 }
 
-                // Reset for next message
+                // Retire only this run; another accepted run may already be active.
+                if let runId = payload["runId"]?.stringValue { invalidateRun(runId) }
                 accumulatedResponse = ""
 
             case "error":
@@ -671,12 +775,14 @@ final class OpenClawService: ObservableObject {
                 print("[OpenClaw] Chat error: \(errorMsg)")
                 lastError = errorMsg
                 onAgentMessage?("Sorry, there was an error: \(errorMsg)")
+                if let runId = payload["runId"]?.stringValue { invalidateRun(runId) }
                 accumulatedResponse = ""
 
             case "aborted":
                 isProcessing = false
                 onProcessingChanged?(false)
                 print("[OpenClaw] Chat aborted")
+                if let runId = payload["runId"]?.stringValue { invalidateRun(runId) }
                 accumulatedResponse = ""
 
             default:

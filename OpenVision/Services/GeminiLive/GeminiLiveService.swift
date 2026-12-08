@@ -8,6 +8,26 @@ import AVFoundation
 ///
 /// Connects to Gemini Live API for real-time voice + vision AI.
 /// Handles bidirectional audio streaming and video frame transmission.
+struct GeminiInputTranscriptionBuffer {
+    private(set) var pendingText = ""
+
+    mutating func append(_ fragment: String) -> String? {
+        guard !fragment.isEmpty else { return nil }
+        pendingText = GeminiLiveService.mergeInputTranscription(pendingText, with: fragment)
+        return pendingText
+    }
+
+    mutating func finish() -> String? {
+        let transcript = pendingText.trimmingCharacters(in: .whitespacesAndNewlines)
+        pendingText = ""
+        return transcript.isEmpty ? nil : transcript
+    }
+
+    mutating func reset() {
+        pendingText = ""
+    }
+}
+
 @MainActor
 final class GeminiLiveService: ObservableObject {
     // MARK: - Singleton
@@ -36,7 +56,7 @@ final class GeminiLiveService: ObservableObject {
     var onTextReceived: ((String) -> Void)?
     var onAudioReceived: ((Data) -> Void)?
     var onTurnComplete: (() -> Void)?
-    var onInputTranscription: ((String) -> Void)?
+    var onInputTranscription: ((String, Bool) -> Void)?
     var onOutputTranscription: ((String) -> Void)?
     var onConnectionStateChanged: ((AIConnectionState) -> Void)?
     var onDisconnected: (() -> Void)?
@@ -47,6 +67,7 @@ final class GeminiLiveService: ObservableObject {
     private var urlSession: URLSession?
     private var receiveTask: Task<Void, Never>?
     private var isSetupComplete: Bool = false
+    private var inputTranscriptionBuffer = GeminiInputTranscriptionBuffer()
 
     // MARK: - Video Throttling
 
@@ -142,6 +163,14 @@ final class GeminiLiveService: ObservableObject {
         onDisconnected?()
     }
 
+    /// Replace the server-side conversation without ending live video mode.
+    func reconnect() async throws {
+        connectionState = .disconnected
+        onConnectionStateChanged?(connectionState)
+        closeWebSocket()
+        try await connect()
+    }
+
     /// Build WebSocket URL
     private func buildWebSocketURL() -> URL {
         var components = URLComponents(string: Constants.GeminiLive.websocketEndpoint)!
@@ -164,6 +193,7 @@ final class GeminiLiveService: ObservableObject {
 
         isSetupComplete = false
         isModelSpeaking = false
+        inputTranscriptionBuffer.reset()
     }
 
     // MARK: - Setup
@@ -248,7 +278,6 @@ final class GeminiLiveService: ObservableObject {
     /// Send audio data to Gemini
     func sendAudio(data: Data) {
         guard connectionState.isUsable, !isModelSpeaking else { return }
-
         let message: [String: Any] = [
             "realtimeInput": [
                 "audio": [
@@ -378,11 +407,9 @@ final class GeminiLiveService: ObservableObject {
             return
         }
 
-        // Input transcription (user's speech) - can come at root level
-        if let inputTranscription = json["inputTranscription"] as? [String: Any],
-           let text = inputTranscription["text"] as? String, !text.isEmpty {
-            print("[GeminiLive] User said: \(text)")
-            onInputTranscription?(text)
+        // Input transcription is independent of turnComplete; use its own finished signal.
+        if let inputTranscription = json["inputTranscription"] as? [String: Any] {
+            handleInputTranscription(inputTranscription)
             return
         }
 
@@ -409,9 +436,39 @@ final class GeminiLiveService: ObservableObject {
         }
     }
 
+    nonisolated static func mergeInputTranscription(_ current: String, with fragment: String) -> String {
+        guard !fragment.isEmpty else { return current }
+        guard !current.isEmpty else { return fragment }
+        if fragment.hasPrefix(current) { return fragment }
+        if current.hasPrefix(fragment) { return current }
+
+        let maximumOverlap = min(current.count, fragment.count)
+        for overlap in stride(from: maximumOverlap, through: 1, by: -1) {
+            if current.suffix(overlap) == fragment.prefix(overlap) {
+                return current + String(fragment.dropFirst(overlap))
+            }
+        }
+        return current + fragment
+    }
+
+    private func handleInputTranscription(_ transcription: [String: Any]) {
+        let isFinished = transcription["finished"] as? Bool == true
+        if let text = transcription["text"] as? String,
+           let accumulated = inputTranscriptionBuffer.append(text),
+           !isFinished {
+            onInputTranscription?(accumulated, false)
+        }
+
+        guard isFinished, let transcript = inputTranscriptionBuffer.finish() else { return }
+        onInputTranscription?(transcript, true)
+    }
+
     /// Handle server content
     private func handleServerContent(_ content: [String: Any]) {
-        // Check if turn complete
+        if let inputTranscription = content["inputTranscription"] as? [String: Any] {
+            handleInputTranscription(inputTranscription)
+        }
+
         if content["turnComplete"] as? Bool == true {
             isModelSpeaking = false
             isProcessing = false
@@ -419,8 +476,8 @@ final class GeminiLiveService: ObservableObject {
             return
         }
 
-        // Check if interrupted
         if content["interrupted"] as? Bool == true {
+            // Model output interruption is not a user-transcription completion signal.
             isModelSpeaking = false
             isProcessing = false
             return
@@ -455,11 +512,6 @@ final class GeminiLiveService: ObservableObject {
             }
         }
 
-        // Input transcription
-        if let inputTranscription = content["inputTranscription"] as? [String: Any],
-           let text = inputTranscription["text"] as? String {
-            onInputTranscription?(text)
-        }
     }
 
     /// Handle a tool call from Gemini: run each requested native tool and send the results back as a
