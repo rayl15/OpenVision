@@ -16,6 +16,7 @@
 [![Latest release](https://img.shields.io/github/v/release/rayl15/OpenVision?color=2ea44f)](https://github.com/rayl15/OpenVision/releases)
 [![CI](https://github.com/rayl15/OpenVision/actions/workflows/ci.yml/badge.svg)](https://github.com/rayl15/OpenVision/actions/workflows/ci.yml)
 [![Stars](https://img.shields.io/github/stars/rayl15/OpenVision?logo=github)](https://github.com/rayl15/OpenVision/stargazers)
+[![Sponsor](https://img.shields.io/github/sponsors/rayl15?logo=githubsponsors&label=Sponsor&color=ea4aaa)](https://github.com/sponsors/rayl15)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](https://github.com/rayl15/OpenVision/blob/main/CONTRIBUTING.md)
 [![good first issues](https://img.shields.io/github/issues/rayl15/OpenVision/good%20first%20issue?color=7057ff&label=good%20first%20issues)](https://github.com/rayl15/OpenVision/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
 
@@ -563,6 +564,16 @@ debugged glasses, gateways and models with us.
     <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=rayl15/OpenVision&type=Date" />
   </picture>
 </a>
+
+---
+
+## Support OpenVision
+
+OpenVision is free, MIT-licensed, and built in my spare time. If it's useful to you, you can [sponsor it on GitHub](https://github.com/sponsors/rayl15). Sponsorship helps cover the Apple developer account, test hardware and API keys, and buys time for new features.
+
+Companies are welcome too, including those whose services OpenVision integrates. Sponsorship never decides the roadmap, and every feature stays free and open source.
+
+Starring the repo, filing good bug reports and sending PRs help just as much.
 
 ---
 
