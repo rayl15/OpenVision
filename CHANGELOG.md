@@ -7,8 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.15.0] - 2026-12-13
+
+### Added
+- **Hermes Agent backend** (seventh backend): connect to [Hermes Agent](https://github.com/NousResearch/hermes-agent) on your own server through its OpenAI-compatible API (API key) or its web UI gateway (username and password). Hermes brings its own tools, memory and skills; photos from the glasses are sent along (#63)
+- **"New topic" voice command**: say "new topic", "start over", "new conversation" or "change subject" to clear the conversation without opening History. Gemini Live and OpenAI Realtime reconnect to a fresh session without leaving live video, and Hermes (username and password) starts a new chat (#79)
+
+### Changed
+- **API keys are stored in the Keychain** instead of `settings.json`. The keys for OpenClaw, Gemini, OpenAI, Grok, Hermes, Tavily and telemetry move over automatically on first launch, and still travel with an encrypted backup to a new phone (#66)
+
+### Fixed
+- A Grok or OpenAI voice sentence that fails (rate limit, timeout, no network) is now spoken in the Apple voice instead of being skipped; after two failures in a row, the rest of the reply uses the Apple voice (#64)
+- Hermes addresses typed without `https://` are accepted. `http://` is assumed for local, private, Tailscale and dot-less hosts, and `https://` otherwise (#67, #73)
+
+### Project
+- CI builds the app and tests on every pull request, and `main` requires it to pass (#68)
+- CONTRIBUTING documents CI and the pull-request release flow; Dependabot updates the CI actions (#69, #70, #71, #72)
+- GitHub Sponsors button and a "Support OpenVision" section in the README (#81)
+
 ### Added (web search)
-- **Keenable web search** (optional, off by default): Settings → Web Search → Search with Keenable. Runs after Tavily (if a key is set) and before DuckDuckGo, with a 3.5 s cap so the DuckDuckGo fallbacks still answer quickly. Works without a key; an optional Keenable key is stored in the Keychain like the others. The settings screen says that queries go to Keenable when it's on and links its data policy (#78)
+- **Keenable web search** (optional, off by default): Settings → Web Search → Search with Keenable. Runs after Tavily (if a key is set) and before DuckDuckGo, with a 3.5 s cap so the DuckDuckGo fallbacks still answer quickly. Works without a key; an optional Keenable key is stored in the Keychain like the others. The settings screen says that queries go to Keenable when it's on and links its data policy (#80)
 
 ### Fixed (meeting notes, from the PR #76 review)
 - "Don't record this meeting" started recording: a start command may now contain only the phrase and filler words
@@ -21,7 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A stop flow still speaking a warning can no longer speak over, or summarise during, a meeting started meanwhile
 
 ### Changed (docs)
-- README and SETUP: current Wearables Developer Center steps (Apple Team ID and Camera access fields), **Install/Update Glasses App** after registering, and a "Device unavailable" troubleshooting entry
+- README and SETUP: current Wearables Developer Center steps (Apple Team ID and Camera access fields), **Install/Update Glasses App** after registering, and a "Device unavailable" troubleshooting entry (#77)
 
 ### Fixed (meeting notes, from the PR #75 review)
 - A stop phrase in the middle of a sentence ("we should stop transcribing invoices manually") ended the meeting and cut the transcript; stop phrases now count only at the end of what was said, after a 1.5 s pause
@@ -32,7 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A watchdog restart dropped up to ~3 s of audio; the new recognizer now starts before the old one is retired
 - The docs and settings now say plainly that the transcript text goes to a cloud backend for the summary (audio and transcription stay on the phone)
 
-### Added
+### Added (meeting notes, #75)
 - **Meeting notes** — "Ok Vision, start taking notes" (or **Start** in the new **Meetings** tab) transcribes a meeting on the phone and, when you say "stop taking notes", writes a summary with a title, decisions and action items using the current AI backend, then reads a short recap aloud. Speech recognition runs on the phone (Apple's on-device `SpeechAnalyzer` on iOS 26+, on-device `SFSpeechRecognizer` for English otherwise) and audio is never uploaded; the transcript text goes to the selected AI backend for the summary, which is a cloud provider for OpenAI, Grok and Gemini
 - **Meeting languages** — Settings → Voice → Meeting Notes → Language: English, **Hindi**, **Hinglish** (Apple's `mul_IN` multilingual model, for meetings that switch languages mid-sentence) and 10 more Indian languages, with Hindi and Hinglish stop phrases. A language's speech model downloads once, with progress; meeting audio is never sent to Apple's servers instead
 - **Meetings tab** — live transcript and timer, open action items across meetings, meetings grouped by day, search, share, re-summarise, delete, and **Add to Reminders** per action item
@@ -40,17 +58,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `AIBackend.completeText(system:prompt:)` — one-off text with no history or tools, implemented for OpenAI (API key and ChatGPT subscription), Grok, Gemini (REST, same key), Apple Intelligence and Gemma; plus `textContextTokens` and `canWriteLanguage(_:)` so callers can size requests and pick an output language
 - Meeting notes mic setting: phone (default, hears the room) or glasses
 
-### Changed
+### Changed (#75)
 - Apple Intelligence requests are sized from the model's reported context window (`SystemLanguageModel.contextSize`, 8,192 tokens on iOS 27) instead of assuming 4,096
 - `VoiceCommandService` can be suspended, so the wake-word listener can't start alongside another mic user
 
-### Reliability (meeting notes)
+### Reliability (meeting notes, #75)
 - Saved every 30 s; a meeting cut off by a crash reopens with its transcript and is summarised automatically
 - Watchdog: re-arms a silent mic, restarts a recognizer that ends or stalls (20 s of speech with no text), keeps unfinished words across restarts, and never lets a stuck recognizer hang "stop"
 - Summaries that need on-device AI while the phone is locked are written automatically the next time the app is opened
 - Once-a-minute health log (words, restarts, memory, CPU, thermal state, battery, foreground/background) for soak tests; counts only, never transcript text
 
 ### Known limitations
+- "New topic" on Hermes with an API key clears OpenVision's history, but the Hermes server keeps its own memory of the conversation
 - Recording with the phone locked has not been verified on a device yet; a 5-minute foreground test ran at ~100–130 MB, ~25% CPU and nominal thermal state
 - No speaker names (Apple's recognizers don't separate voices)
 - The stop phrase must be said in English, Hindi or Hinglish; the Stop button works for every language
