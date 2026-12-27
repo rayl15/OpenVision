@@ -64,7 +64,7 @@
 Say **"Ok Vision, start video stream"** to enter a live mode where the glasses camera stays on and the AI answers questions about what you're seeing. Ask freely — no wake word between questions — until you say **"stop video"**. Live video routes to whichever backend you've selected:
 - **Gemini Live** — native continuous audio + 1fps video (cloud).
 - **OpenAI** — the **Realtime API** (`gpt-realtime`): streaming voice + camera frames over WebSocket. Uses the same OpenAI key/base URL you already set (so OpenAI-compatible gateways work too).
-- **Local (vision model)** — **fully on-device** live video: Apple speech-to-text in, an on-device vision model answers on the latest frame, spoken back with your chosen voice. **No cloud, no cost, works with no signal.**
+- **Local (vision model)** — **fully on-device** live video: Apple speech-to-text in, an on-device vision model answers on the latest frame, spoken back with your chosen voice. **No cloud, no cost, works with no signal** when the voice is Apple or Kokoro; a Grok or OpenAI voice sends the reply text to that provider.
 
 ### On-Device Photos
 With **Qwen 3.5**, **Bonsai 2** or **LFM3-VL** selected as your local model, **"Ok Vision, take a photo and tell me what this is"** captures a frame from the glasses and answers **entirely on-device** — nothing leaves the phone. Other local models stay text-only and hand camera questions to a cloud backend. (Images are resized on-device to keep the vision encoder within iOS memory limits.)
@@ -298,7 +298,7 @@ You: "And is this a good deal?"          → Keep asking — no wake word needed
 You: "Stop video"                        → Exits live video mode
 ```
 
-> On the **Local** backend this runs **entirely on-device** (speak toward the phone; audio and vision never leave it). On **Gemini/OpenAI** the camera frames stream to the cloud provider.
+> On the **Local** backend with a vision model loaded (Qwen 3.5, Bonsai 2 or LFM3-VL), camera frames are processed **entirely on-device** (speak toward the phone). With a text-only local model such as Gemma 4 E2B, live video uses Gemini instead if you've set it up, and frames go to Google. On **Gemini/OpenAI** the camera frames stream to the cloud provider.
 
 ### On-Device Photo
 
