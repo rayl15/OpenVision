@@ -1,5 +1,17 @@
 # Local Gemma Backend (On-Device, MLX)
 
+> ## Update (2026-12): official MLX, new models, three retired
+>
+> `mlx-swift` is back on the official `ml-explore` repo (0.33.1), which now has 1-bit to 6-bit
+> kernels, so **the PrismML fork is gone** and the fork notes below are history. `mlx-swift-lm` is
+> pinned to `e1862000`, the first with LFM3-VL; LFM3's tokenizer needs `swift-transformers` 1.4.0+.
+>
+> - **Added:** Qwen 3.5 0.8B, Bonsai 2 2B and 4B, LFM3-VL 2B. All have on-device vision.
+> - **Retired:** SmolVLM2 (crashes after about a dozen photos in a row on this MLX with
+>   `kIOGPUCommandBufferCallbackErrorInvalidResource`), FastVLM (Apple's license is research-only)
+>   and Bonsai 8B (superseded). Their downloads are removed at launch and a selection moves to the
+>   replacement in `GemmaLocalModel.retired`.
+
 > ## Update (2026-08): Bonsai 8B — 1-bit Qwen3-8B on-device
 >
 > `prism-ml/Bonsai-8B-mlx-1bit` is PrismML's **1-bit (g128, ~1.25 bpw)** quantization of Qwen3-8B:

@@ -80,7 +80,7 @@ targets:
       - package: mlx-swift-lm
         products:
           - MLXLLM           # text LLMs (Qwen 2.5, Gemma 2) via LLMModelFactory
-          - MLXVLM           # vision models (Gemma 4, SmolVLM2) via VLMModelFactory
+          - MLXVLM           # vision models (Gemma 4, Qwen 3.5, …) via VLMModelFactory
           - MLXLMCommon
           - MLXHuggingFace   # #hubDownloader() / #huggingFaceTokenizerLoader()
       # The macros above expand to HuggingFace.HubClient + Tokenizers.AutoTokenizer; mlx-swift-lm
@@ -115,30 +115,18 @@ packages:
     # (StreamSession/addStream are gone). Requires iOS 17.2+.
     # MUST be regression-tested on Gen 1/2 glasses (register + stream + HFP mic) before merge.
     exactVersion: "0.9.0"
-  # PrismML fork of mlx-swift, adding 1-bit quantized Metal kernels (upstream PR pending).
-  # Needed to load Bonsai-8B (Qwen3-8B at 1-bit g128, 1.28 GB vs E2B's 3.6 GB). Declared at the
-  # ROOT so every consumer (mlx-swift-lm + the three vendored packages) resolves the same identity.
-  # Pinned to v0.31.6_prism, NOT the fork's default `prism` branch: `prism` is 10 commits behind and
-  # misses "gate NAX to gen-18+ (M5/gen-17 miscompute)" — a correctness fix for current Apple GPUs.
-  # Upstream base is 0.31.6 (we were on 0.31.4); Kokoro asks for >= 0.29.1, so it satisfies both.
+  # Official MLX. Until Dec 2026 this was PrismML's fork, needed for its 1-bit kernels; those
+  # are upstream now (bits 1...6 and 8). Declared at the ROOT so mlx-swift-lm and the three vendored
+  # packages (Kokoro etc.) all resolve to the same copy. Pinned exactly: Kokoro shares it.
   mlx-swift:
-    url: https://github.com/PrismML-Eng/mlx-swift.git
-    branch: v0.31.6_prism
+    url: https://github.com/ml-explore/mlx-swift.git
+    exactVersion: "0.33.1"
+  # Pinned to a main commit after 3.33.0, the first with LFM3-VL ("lfm3_vl"). Also brings LFM3 and
+  # Bonsai 2 ("prism_hadamard_qwen35"). Descends from our previous pin, so it keeps the Gemma 4 E2B
+  # shared-KV loading fix. Re-verify every local model and Kokoro on a device before moving it.
   mlx-swift-lm:
     url: https://github.com/ml-explore/mlx-swift-lm.git
-    # Pinned to a main commit PAST the 3.31.4 tag that fixes Gemma 4 E2B loading. 3.31.4's VLM backbone
-    # built k_proj/v_proj/k_norm for ALL layers (never passed kvSharedOnly), so E2B's shared-KV layers
-    # 15-34 demanded weights the checkpoint omits → keyNotFound. This commit ("Fix MLXVLM Gemma4 loader
-    # to honor num_kv_shared_layers") passes kvSharedOnly per layer + guards attention on isKVSharedLayer.
-    # The previous pin stopped just before #369, which needed a newer mlx-swift API
-    # (greatestFiniteMagnitudeArray) than the 0.31.4 we had then.
-    #
-    # Bumped to 14414441 ("Fix MLXFoundationModels compilation against the Xcode 27 beta 5 SDK", #544):
-    # the commit above was written against an earlier iOS 27 beta FoundationModels API, so on the
-    # Xcode 27 release SDK MLXFoundationModels fails with "extraneous argument label 'capabilities:'"
-    # and "'_' can only appear in a pattern". It descends from the commit above (keeps the Gemma 4
-    # kvSharedOnly fix) and includes #369, which now builds since mlx-swift moved to 0.31.6 (PrismML fork).
-    revision: "14414441fa44f45eee35a61e9fa0bab577cf9734"
+    revision: "e1862000dc1abe22317b907bf56ca84e1d23ee01"
   # CoreML Silero VAD (Apache 2.0). Gives us ACOUSTIC end-of-speech detection: the endpoint
   # countdown can start when the mic actually goes quiet instead of when SFSpeechRecognizer stops
   # emitting partials (which it does in bursts with ~1s gaps mid-sentence, so transcript timing
@@ -152,7 +140,8 @@ packages:
     from: "0.1.0"
   swift-transformers:
     url: https://github.com/huggingface/swift-transformers.git
-    from: "1.0.0"
+    # 1.4.0 is the first with the BPE fixes (#397, #398) LFM3's tokenizer needs; older ones fail to load it.
+    from: "1.4.0"
   # On-device neural TTS (Kokoro-82M) via MLX Swift — VENDORED under Vendor/ for full visibility
   # and reproducibility (source frozen in-repo, not pulled live). Shares mlx-swift with mlx-swift-lm.
   KokoroSwift:

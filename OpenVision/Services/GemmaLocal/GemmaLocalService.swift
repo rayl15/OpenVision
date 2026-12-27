@@ -6,7 +6,7 @@
 // connect()/disconnect()/sendMessage(). "Connect" loads the model into memory; "disconnect"
 // unloads it. Selection is a manual knob (Settings → AI Backend → Local (Gemma 4)).
 //
-// Vision: SmolVLM2 handles photos fully on-device ("what's this?" with a glasses frame) —
+// Vision: the vision models (Qwen 3.5, Bonsai 2, LFM3-VL) handle photos fully on-device ("what's this?" with a glasses frame) —
 // images go in via UserInput / Chat.Message, resized to bound encoder memory. Gemma 4 E2B,
 // though a VLM, stays TEXT-ONLY: its full-res image encoding hit the ~6GB jetsam limit and
 // crashed. See GemmaLocalModel.supportsOnDeviceVision.
@@ -17,7 +17,7 @@ import Foundation
 import UIKit            // UIApplication.applicationState — GPU inference is forbidden in background
 import MLX
 import MLXLLM            // text LLMs (Qwen 2.5, Gemma 2) via LLMModelFactory
-import MLXVLM            // vision models (Gemma 4, SmolVLM2) via VLMModelFactory
+import MLXVLM            // vision models (Gemma 4, Qwen 3.5, …) via VLMModelFactory
 import MLXLMCommon
 import MLXHuggingFace   // #hubDownloader() / #huggingFaceTokenizerLoader() macros
 import HuggingFace      // the macros expand to HuggingFace.HubClient …
@@ -27,18 +27,17 @@ import Tokenizers       // … and Tokenizers.AutoTokenizer
 
 /// The on-device MLX models we expose in the model manager. A mix of lighter text LLMs and the
 /// heavier vision-capable Gemma 4 — so you can trade memory/speed for capability.
-/// Repo ids match validated `mlx-community` snapshots, except `bonsai8B` (PrismML — see below).
+/// Repo ids point at validated MLX snapshots.
 enum GemmaLocalModel: String, CaseIterable, Identifiable, Codable {
     case qwen05B         // Qwen 2.5 0.5B — tiny/fastest
     case gemma2_2B       // Gemma 2 2B — balanced text
     case qwen3B          // Qwen 2.5 3B — strong text, still light
-    case bonsai8B        // Bonsai 8B — Qwen3-8B at 1-bit, best text-per-byte
-    case e2b             // Gemma 4 E2B — vision-capable, heaviest
-    case smolVLM2_2B     // SmolVLM2 2.2B — lighter vision model
-    case fastVLM05B      // Apple FastVLM 0.5B — fastest vision, real-time
-    // NOTE: FastVLM 1.5B is intentionally absent — no public MLX checkpoint loads in mlx-swift-lm
-    // (the community conversions ship non-reparameterized FastViTHD weights that fail key lookup).
-    // The config-injection + retry infra below is kept for when a correct 1.5B conversion exists.
+    case e2b             // Gemma 4 E2B — best tool routing, heaviest
+    // Late-2026 generation. All see images as well as chat.
+    case qwen35_08B      // Qwen 3.5 0.8B — smallest vision model
+    case bonsai2_2B      // Bonsai 2 2B — ternary Qwen 3.5 2B, vision
+    case bonsai2_4B      // Bonsai 2 4B — ternary Qwen 3.5 4B, vision
+    case lfm3VL_2B       // Liquid LFM3-VL 2B — vision
 
     var id: String { rawValue }
 
@@ -47,10 +46,11 @@ enum GemmaLocalModel: String, CaseIterable, Identifiable, Codable {
         case .qwen05B: return "Qwen 2.5 0.5B"
         case .gemma2_2B: return "Gemma 2 2B"
         case .qwen3B: return "Qwen 2.5 3B"
-        case .bonsai8B: return "Bonsai 8B (1-bit)"
         case .e2b: return "Gemma 4 E2B"
-        case .smolVLM2_2B: return "SmolVLM2 2.2B"
-        case .fastVLM05B: return "FastVLM 0.5B"
+        case .qwen35_08B: return "Qwen 3.5 0.8B"
+        case .bonsai2_2B: return "Bonsai 2 2B"
+        case .bonsai2_4B: return "Bonsai 2 4B"
+        case .lfm3VL_2B: return "LFM3-VL 2B"
         }
     }
 
@@ -60,17 +60,11 @@ enum GemmaLocalModel: String, CaseIterable, Identifiable, Codable {
         case .qwen05B: return "mlx-community/Qwen2.5-0.5B-Instruct-4bit"
         case .gemma2_2B: return "mlx-community/gemma-2-2b-it-4bit"
         case .qwen3B: return "mlx-community/Qwen2.5-3B-Instruct-4bit"
-        // PrismML's 1-bit (g128, ~1.25 bpw) quantization of Qwen3-8B. config.json declares
-        // model_type "qwen3", which LLMModelFactory already registers, so it needs no loader
-        // changes — but the 1-bit Metal kernels only exist in the PrismML mlx-swift fork that
-        // project.yml pins. On stock mlx-swift this model loads and then miscomputes/fails.
-        case .bonsai8B: return "prism-ml/Bonsai-8B-mlx-1bit"
         case .e2b: return "mlx-community/gemma-4-E2B-it-4bit"
-        case .smolVLM2_2B: return "mlx-community/SmolVLM2-2.2B-Instruct-mlx"
-        // FastVLM: Apple's real-time VLM (FastViTHD encoder). 0.5B is the factory's reference
-        // build (config matches out of the box); the 1.5B community 8-bit needs its
-        // preprocessor_config's processor_class patched to FastVLMProcessor (see patch on load).
-        case .fastVLM05B: return "mlx-community/FastVLM-0.5B-bf16"
+        case .qwen35_08B: return "mlx-community/Qwen3.5-0.8B-4bit"
+        case .bonsai2_2B: return "prism-ml/Ternary-Bonsai-2-2B-mlx-2bit"
+        case .bonsai2_4B: return "prism-ml/Ternary-Bonsai-2-4B-mlx-2bit"
+        case .lfm3VL_2B: return "LiquidAI/LFM3-VL-2B-MLX-4bit"
         }
     }
 
@@ -79,10 +73,11 @@ enum GemmaLocalModel: String, CaseIterable, Identifiable, Codable {
         case .qwen05B: return "0.5B • ~0.4 GB • tiny + fastest — weak at conversation memory"
         case .gemma2_2B: return "2B • ~1.5 GB • balanced text, good conversation memory"
         case .qwen3B: return "3B • ~1.9 GB • strongest text + best conversation memory"
-        case .bonsai8B: return "8B • ~1.3 GB • 1-bit Qwen3-8B — strongest text, smallest footprint"
-        case .e2b: return "2B • ~3.6 GB • vision-capable, heaviest"
-        case .smolVLM2_2B: return "2.2B • ~2.6 GB • best all-round: vision + solid memory"
-        case .fastVLM05B: return "0.5B • ~1.0 GB • fastest live vision — weak at conversation memory"
+        case .e2b: return "2B • ~3.6 GB • best at voice commands, text only here"
+        case .qwen35_08B: return "0.8B • ~0.6 GB • vision, lightest for live video"
+        case .bonsai2_2B: return "2B • ~1.2 GB • vision + chat"
+        case .bonsai2_4B: return "4B • ~2.0 GB • vision + stronger chat and commands"
+        case .lfm3VL_2B: return "2B • ~1.6 GB • vision + commands, fastest per photo"
         }
     }
 
@@ -93,11 +88,11 @@ enum GemmaLocalModel: String, CaseIterable, Identifiable, Codable {
         case .qwen05B: return 400_000_000
         case .gemma2_2B: return 1_500_000_000
         case .qwen3B: return 1_900_000_000
-        // 1,280,131,424 B of weights + ~16 MB tokenizer/vocab/merges.
-        case .bonsai8B: return 1_300_000_000
         case .e2b: return 3_600_000_000
-        case .smolVLM2_2B: return 2_600_000_000
-        case .fastVLM05B: return 1_000_000_000
+        case .qwen35_08B: return 640_000_000
+        case .bonsai2_2B: return 1_220_000_000
+        case .bonsai2_4B: return 2_030_000_000   // includes the optional 70 MB draft head
+        case .lfm3VL_2B: return 1_600_000_000
         }
     }
 
@@ -107,38 +102,51 @@ enum GemmaLocalModel: String, CaseIterable, Identifiable, Codable {
     /// text backbone into the type registry (see loadModelContainer). Same recipe as OpenGlasses.
     var isVLM: Bool {
         switch self {
-        case .e2b, .smolVLM2_2B, .fastVLM05B: return true
-        case .qwen05B, .gemma2_2B, .qwen3B, .bonsai8B: return false
+        case .e2b, .qwen35_08B, .bonsai2_2B, .bonsai2_4B, .lfm3VL_2B: return true
+        case .qwen05B, .gemma2_2B, .qwen3B: return false
         }
     }
 
     /// Whether we let this model *use* its vision on-device. Distinct from `isVLM`: Gemma 4 E2B
     /// is a VLM but its image encoding pushed memory to the ~6GB jetsam limit and crashed, so it
-    /// stays text-only. SmolVLM2 and Apple's FastVLM are trusted for on-device photos/live video —
-    /// FastVLM's FastViTHD encoder is designed to be fast and memory-light at high resolution.
+    /// stays text-only.
     var supportsOnDeviceVision: Bool {
         switch self {
-        case .smolVLM2_2B, .fastVLM05B: return true
+        case .qwen35_08B, .bonsai2_2B, .bonsai2_4B, .lfm3VL_2B: return true
         default: return false
         }
-    }
-
-    /// True for the FastVLM family (used to keep FastVLM at native resolution rather than the
-    /// SmolVLM downscale, and to trigger the 1.5B processor-config patch).
-    var isFastVLM: Bool {
-        self == .fastVLM05B
     }
 
     /// Whether this model gets the short routing prompt.
     ///
     /// The verbose prompt (~6,850 chars, mostly worked examples) is re-prefilled every turn, and
     /// prefill dominates latency: telemetry measured time-to-first-token at ~5s of a ~6.4s wait.
-    /// Those examples exist for 2B-class models that mis-route without them; Bonsai is a Qwen3-8B
-    /// base and should generalise from the rules alone. Opt models in only after checking routing
+    /// Those examples exist for older 2B-class models that mis-route without them. Opt models in only after checking routing
     /// still holds on device — a wrong route is far worse than a slow one.
     var prefersConcisePrompt: Bool {
-        self == .bonsai8B
+        switch self {
+        case .qwen35_08B, .bonsai2_2B, .bonsai2_4B, .lfm3VL_2B: return true
+        default: return false
+        }
     }
+
+    /// Extra chat-template variables. The late-2026 models can "think" before answering, which would
+    /// use up our short reply budget (and be read aloud), so it is switched off explicitly: the
+    /// default differs between them. Older models keep their templates' behaviour untouched.
+    var templateContext: [String: any Sendable]? {
+        switch self {
+        case .qwen35_08B, .bonsai2_2B, .bonsai2_4B, .lfm3VL_2B: return ["enable_thinking": false]
+        default: return nil
+        }
+    }
+
+    /// Models we used to offer, and what replaces each. SmolVLM2 crashes the app on current MLX,
+    /// FastVLM's license is research-only, and Bonsai 2 supersedes Bonsai 8B.
+    static let retired: [String: GemmaLocalModel] = [
+        "mlx-community/SmolVLM2-2.2B-Instruct-mlx": .qwen35_08B,
+        "mlx-community/FastVLM-0.5B-bf16": .qwen35_08B,
+        "prism-ml/Bonsai-8B-mlx-1bit": .bonsai2_4B
+    ]
 
     static func from(modelId: String) -> GemmaLocalModel {
         allCases.first { $0.modelId == modelId } ?? .e2b
@@ -185,7 +193,11 @@ final class GemmaLocalService: ObservableObject {
     /// model in settings — telemetry must report what actually served a turn, not what is picked.
     var activeModelId: String? { loadedModelId }
 
-    /// True when the loaded model can take photos on-device (currently SmolVLM2 only).
+    private var templateContext: [String: any Sendable]? {
+        loadedModelId.flatMap { GemmaLocalModel.from(modelId: $0).templateContext }
+    }
+
+    /// True when the loaded model can take photos on-device.
     /// Unknown model ids resolve to .e2b in from(modelId:), which is vision-disabled — safe.
     var visionReady: Bool {
         guard let id = loadedModelId, modelContainer != nil else { return false }
@@ -197,158 +209,6 @@ final class GemmaLocalService: ObservableObject {
 
     // mlx-swift-lm 3.31.4 registers Gemma 4 only in VLMModelFactory, whose text backbone mishandles
     // E-series shared-KV layers. We load Gemma 4 E2B as text instead — see registerGemma4TextType().
-
-    // MARK: - SmolVLM preprocessor patch (vision memory cap)
-
-    /// Cap for SmolVLM2's `size.longest_edge`. As shipped (2048), the processor UPSCALES every
-    /// input to 2048px — regardless of how small we hand it in — and tiles it into ~25 384px
-    /// crops, all encoded in one batched vision pass: an instant jetsam kill on iPhone
-    /// (observed: SIGKILL right at "starting generation"). 384 → 1 tile + the global image =
-    /// 2 encoder inputs. This is the documented SmolVLM memory knob (lower longest_edge to
-    /// trade detail for memory); raise to 768 (5 tiles) if quality needs it and memory allows.
-    private static let smolVLMMaxLongestEdge = 384
-
-    /// Rewrite `preprocessor_config.json` in the downloaded SmolVLM snapshot(s) to cap
-    /// `size.longest_edge`. Safe against re-downloads: the HuggingFace cache is existence-checked
-    /// (content-addressed blobs are not re-hashed), so a patched file is used as-is. Idempotent.
-    nonisolated private static func patchSmolVLMPreprocessorConfig() {
-        let fm = FileManager.default
-        for dir in [FileManager.SearchPathDirectory.cachesDirectory, .applicationSupportDirectory] {
-            guard let base = fm.urls(for: dir, in: .userDomainMask).first else { continue }
-            let hf = base.appendingPathComponent("huggingface", isDirectory: true)
-            guard let en = fm.enumerator(at: hf, includingPropertiesForKeys: nil) else { continue }
-            for case let url as URL in en
-            where url.lastPathComponent == "preprocessor_config.json"
-                && url.path.localizedCaseInsensitiveContains("smolvlm") {
-                patchLongestEdge(at: url)
-            }
-        }
-    }
-
-    nonisolated private static func patchLongestEdge(at url: URL) {
-        guard let data = try? Data(contentsOf: url),
-              var json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-              var size = json["size"] as? [String: Any] else { return }
-        let current = size["longest_edge"] as? Int
-        guard current != smolVLMMaxLongestEdge else { return }
-        size["longest_edge"] = smolVLMMaxLongestEdge
-        json["size"] = size
-        guard let out = try? JSONSerialization.data(withJSONObject: json, options: [.sortedKeys]) else { return }
-        do {
-            // Plain (non-atomic) write follows the snapshot symlink and updates the blob in place.
-            try out.write(to: url)
-            NSLog("[OV] SmolVLM preprocessor patched at %@: longest_edge %d -> %d",
-                  url.lastPathComponent, current ?? -1, smolVLMMaxLongestEdge)
-        } catch {
-            NSLog("[OV] SmolVLM preprocessor patch FAILED: %@", "\(error)")
-        }
-    }
-
-    // MARK: - FastVLM processor patch (community 1.5B config fix)
-
-    /// The community FastVLM-1.5B MLX export declares processor_class "LlavaProcessor" /
-    /// image_processor_type "CLIPImageProcessor", so mlx-swift-lm's factory (which keys the vision
-    /// processor by "FastVLMProcessor") can't resolve it and the load fails. The image fields the
-    /// FastVLM processor actually decodes (image_mean/std, crop_size) are already identical to the
-    /// reference FastVLM config, so we only rewrite the two type strings. Idempotent; safe against
-    /// re-download (the HF cache is existence-checked, so a patched blob is reused).
-    nonisolated private static func patchFastVLMProcessorConfig() {
-        let fm = FileManager.default
-        for dir in [FileManager.SearchPathDirectory.cachesDirectory, .applicationSupportDirectory] {
-            guard let base = fm.urls(for: dir, in: .userDomainMask).first else { continue }
-            let hf = base.appendingPathComponent("huggingface", isDirectory: true)
-            guard let en = fm.enumerator(at: hf, includingPropertiesForKeys: nil) else { continue }
-            for case let url as URL in en
-            where url.lastPathComponent == "preprocessor_config.json"
-                && url.path.localizedCaseInsensitiveContains("fastvlm") {
-                patchProcessorClass(at: url)
-            }
-        }
-    }
-
-    nonisolated private static func patchProcessorClass(at url: URL) {
-        guard let data = try? Data(contentsOf: url),
-              var json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
-        guard (json["processor_class"] as? String) != "FastVLMProcessor" else { return }
-        let previous = (json["processor_class"] as? String) ?? "nil"
-        json["processor_class"] = "FastVLMProcessor"
-        json["image_processor_type"] = "FastVLMImageProcessor"
-        guard let out = try? JSONSerialization.data(withJSONObject: json, options: [.sortedKeys]) else { return }
-        do {
-            try out.write(to: url)
-            NSLog("[OV] FastVLM preprocessor patched at %@: processor_class %@ -> FastVLMProcessor",
-                  url.lastPathComponent, previous)
-        } catch {
-            NSLog("[OV] FastVLM preprocessor patch FAILED: %@", "\(error)")
-        }
-    }
-
-    /// The FastViTHD vision encoder is identical across all FastVLM sizes (0.5B/1.5B/7B) — only the
-    /// language model scales. Some community MLX exports (e.g. FastVLM-1.5B-MLX-8bit) serialize an
-    /// EMPTY `vision_config: {}`, which makes mlx-swift-lm's decoder throw on the first missing field
-    /// (`vision_config.cls_ratio`). This is the reference FastViTHD config (from the working 0.5B
-    /// build) we inject when the export dropped it. `mm_vision_tower` is `mobileclip_l_1024` on both
-    /// sizes, confirming the encoder matches, so the injected config is correct.
-    nonisolated private static var fastViTHDVisionConfig: [String: Any] {
-        [
-            "cls_ratio": 2.0,
-            "down_patch_size": 7,
-            "down_stride": 2,
-            "downsamples": [true, true, true, true, true],
-            "embed_dims": [96, 192, 384, 768, 1536],
-            "hidden_size": 1024,
-            "image_size": 1024,
-            "intermediate_size": 3072,
-            "layer_scale_init_value": 1e-05,
-            "layers": [2, 12, 24, 4, 2],
-            "mlp_ratios": [4, 4, 4, 4, 4],
-            "num_classes": 1000,
-            "patch_size": 64,
-            "pos_embs_shapes": [NSNull(), NSNull(), NSNull(), [7, 7], [7, 7]],
-            "projection_dim": 768,
-            "repmixer_kernel_size": 3,
-            "token_mixers": ["repmixer", "repmixer", "repmixer", "attention", "attention"],
-        ]
-    }
-
-    /// Inject the FastViTHD `vision_config` into any FastVLM `config.json` whose export left it empty.
-    nonisolated private static func patchFastVLMConfigJSON() {
-        let fm = FileManager.default
-        for dir in [FileManager.SearchPathDirectory.cachesDirectory, .applicationSupportDirectory] {
-            guard let base = fm.urls(for: dir, in: .userDomainMask).first else { continue }
-            let hf = base.appendingPathComponent("huggingface", isDirectory: true)
-            guard let en = fm.enumerator(at: hf, includingPropertiesForKeys: nil) else { continue }
-            for case let url as URL in en
-            where url.lastPathComponent == "config.json"
-                && url.path.localizedCaseInsensitiveContains("fastvlm") {
-                injectFastVLMVisionConfig(at: url)
-            }
-        }
-    }
-
-    nonisolated private static func injectFastVLMVisionConfig(at url: URL) {
-        guard let data = try? Data(contentsOf: url),
-              var json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
-        // Only inject when it's actually missing — never clobber a config that already has it (0.5B).
-        let existing = json["vision_config"] as? [String: Any]
-        guard existing?["cls_ratio"] == nil else { return }
-        json["vision_config"] = fastViTHDVisionConfig
-        guard let out = try? JSONSerialization.data(withJSONObject: json, options: [.sortedKeys]) else { return }
-        do {
-            try out.write(to: url)
-            NSLog("[OV] FastVLM config patched at %@: injected FastViTHD vision_config", url.path)
-        } catch {
-            NSLog("[OV] FastVLM config patch FAILED: %@", "\(error)")
-        }
-    }
-
-    /// Apply every downloaded-config fixup (SmolVLM memory cap + FastVLM processor class + FastVLM
-    /// empty vision_config).
-    nonisolated private static func patchDownloadedVisionConfigs() {
-        patchSmolVLMPreprocessorConfig()
-        patchFastVLMProcessorConfig()
-        patchFastVLMConfigJSON()
-    }
 
     // MARK: - Download (model manager)
 
@@ -378,22 +238,10 @@ final class GemmaLocalService: ObservableObject {
         defer { poller.cancel() }
 
         // loadContainer fetches the snapshot if missing; reuse it as the download path.
-        // Patch first in case a snapshot already exists — the config is read during load.
         // The hub's own progress callback is deliberately NOT fed into downloadProgress: it emits
         // a fresh 0→1 fraction per FILE, which made the bar thrash between 1% and 99%. The byte
         // poller above is the single writer until completion.
-        Self.patchDownloadedVisionConfigs()
-        do {
-            _ = try await loadModelContainer(modelId: model.modelId) { p in onProgress(p) }
-        } catch {
-            // A fresh snapshot's RAW config may be rejected before we can touch it (FastVLM 1.5B
-            // ships an empty vision_config). The files are on disk now, so patch and retry once —
-            // the existence-checked cache reuses them, so this is a re-parse, not a re-download.
-            NSLog("[OV] load failed (%@) — patching downloaded configs and retrying", "\(error)")
-            Self.patchDownloadedVisionConfigs()
-            _ = try await loadModelContainer(modelId: model.modelId) { p in onProgress(p) }
-        }
-        Self.patchDownloadedVisionConfigs()
+        _ = try await loadModelContainer(modelId: model.modelId) { p in onProgress(p) }
         downloadProgress = 1
     }
 
@@ -451,7 +299,7 @@ final class GemmaLocalService: ObservableObject {
         isProcessing = false
 
         // Switching models: free the CURRENT container before loading the next one. Holding both
-        // (e.g. Gemma 4 E2B + SmolVLM2) exceeds the ~6 GB jetsam ceiling — the app was SIGKILLed
+        // (seen with Gemma 4 E2B + a 2B vision model) exceeds the ~6 GB jetsam ceiling — the app was SIGKILLed
         // mid-"loading container…" on device. Trade-off: if the new load fails we're left with no
         // model (a clean failed state the user can retry) instead of a dead app.
         if modelContainer != nil {
@@ -464,24 +312,12 @@ final class GemmaLocalService: ObservableObject {
 
         Memory.cacheLimit = 20 * 1024 * 1024
 
-        // Cap SmolVLM's image-splitting resolution BEFORE the load reads the processor config
-        // (as shipped it tiles every photo into ~25 vision-encoder inputs → jetsam).
-        Self.patchDownloadedVisionConfigs()
-
         do {
             print("[GemmaLocal] loading container…")
-            let container: ModelContainer
-            do {
-                // NOTE: don't write downloadProgress here — connect() can run concurrently with a
-                // download() (wake word stays live behind Settings), and the hub emits a fresh
-                // 0→1 progress per FILE, so a second writer makes the download bar thrash.
-                container = try await loadModelContainer(modelId: modelId) { _ in }
-            } catch {
-                // Retry once after re-patching (covers a snapshot whose config wasn't patched yet).
-                NSLog("[OV] connect load failed (%@) — re-patching and retrying", "\(error)")
-                Self.patchDownloadedVisionConfigs()
-                container = try await loadModelContainer(modelId: modelId) { _ in }
-            }
+            // NOTE: don't write downloadProgress here — connect() can run concurrently with a
+            // download() (wake word stays live behind Settings), and the hub emits a fresh
+            // 0→1 progress per FILE, so a second writer makes the download bar thrash.
+            let container = try await loadModelContainer(modelId: modelId) { _ in }
             modelContainer = container
             loadedModelId = modelId
             isModelLoaded = true
@@ -625,6 +461,21 @@ final class GemmaLocalService: ObservableObject {
         // Redirect the hub library here (read at HubClient init — hence "before any HubClient").
         setenv("HF_HUB_CACHE", store.path, 1)
 
+        // Free the space of models the app can no longer load; the settings screen doesn't list
+        // them, so nothing else could remove them.
+        for id in GemmaLocalModel.retired.keys {
+            let name = "models--" + id.replacingOccurrences(of: "/", with: "--")
+            for dir in [store.appendingPathComponent(name), store.appendingPathComponent(".locks/\(name)")]
+            where fm.fileExists(atPath: dir.path) {
+                do {
+                    try fm.removeItem(at: dir)
+                    NSLog("[OV] model store: removed retired %@", name)
+                } catch {
+                    NSLog("[OV] model store: could not remove %@: %@", name, "\(error)")
+                }
+            }
+        }
+
         // Sweep orphaned download temps.
         let tmp = URL(fileURLWithPath: NSTemporaryDirectory())
         var freed: Int64 = 0
@@ -635,6 +486,17 @@ final class GemmaLocalService: ObservableObject {
             }
         }
         if freed > 0 { NSLog("[OV] model store: swept %lld MB of orphaned download temps", freed / 1_048_576) }
+    }
+
+    /// Move a selection of a retired model to its replacement, marked ready only if it's on disk.
+    static func migrateRetiredSelection() {
+        let manager = SettingsManager.shared
+        guard let model = GemmaLocalModel.retired[manager.settings.localGemmaModelId] else { return }
+        manager.settings.localGemmaModelId = model.modelId
+        manager.settings.localGemmaModelReady =
+            downloadedSizeBytes(for: model.modelId) >= model.expectedDownloadBytes / 2
+        manager.saveNow()
+        NSLog("[OV] local model: retired selection replaced by %@", model.modelId)
     }
 
     /// DEBUG: log the hub cache layout (dirs to depth 4 with sizes) so size/delete matching can be
@@ -753,7 +615,7 @@ final class GemmaLocalService: ObservableObject {
         defer { setProcessing(false) }
 
         // Vision policy: images are used ONLY when the loaded model is trusted with on-device
-        // vision (SmolVLM2). Gemma 4 E2B's image encoding pushed memory to the ~6GB jetsam limit
+        // vision. Gemma 4 E2B's image encoding pushed memory to the ~6GB jetsam limit
         // and crashed, so for every other model `imageData` is ignored and photo commands route
         // to a cloud backend (VoiceAgentView gates that path on `visionReady`).
         var visionImage: CIImage?
@@ -767,8 +629,8 @@ final class GemmaLocalService: ObservableObject {
         // Keep replies short — this is spoken aloud on glasses, so long answers get tiresome
         // (and the TTS cuts off after ~a minute). Aim for a couple of natural sentences.
         var brevity = "You are a hands-free voice assistant for smart glasses. Reply in 2–4 natural sentences — enough detail to be genuinely useful and give a real sense of things, but brief enough to hear comfortably (around 20–30 seconds). Be specific and concrete, not vague. No lists, no markdown, no preamble; just answer."
-        // Hallucination defense: SmolVLM confidently invents details it can't see (research puts
-        // its "describe a thing that isn't there" rate near 94%, dropping to ~22% with a grounding
+        // Hallucination defense: small vision models invent details they can't see (research puts
+        // SmolVLM's "describe a thing that isn't there" rate near 94%, dropping to ~22% with a grounding
         // prompt). Anchor it to THIS frame and let it admit uncertainty rather than guess — this is
         // what stops the live feed from narrating stale/blurry glimpses when the head is moving.
         if visionImage != nil {
@@ -779,7 +641,7 @@ final class GemmaLocalService: ObservableObject {
 
         // Document-focus mode: while the user works with a document, its excerpts ride along —
         // including on VISION turns, so "does this match my letter?" can ground against the
-        // document while looking at the frame. (Quality caveat: SmolVLM2 is small; heavy text
+        // document while looking at the frame. (Quality caveat: these models are small; heavy text
         // context alongside an image is a known strain — kept because the grounded use case
         // outweighs it, and the excerpts are bounded.)
         if let docContext = await DocumentFocus.shared.contextForQuery(text) {
@@ -817,15 +679,9 @@ final class GemmaLocalService: ObservableObject {
         } else {
             chat.append(.init(role: .user, content: text))
         }
-        // Resize policy is model-specific:
-        //  • SmolVLM: pre-shrink to 512 so its (patched) tiler stays cheap — the jetsam killer was
-        //    full-resolution encoding.
-        //  • FastVLM: DON'T pre-shrink. Its FastViTHD encoder is built to ingest high-res frames
-        //    cheaply (few visual tokens), so downscaling would throw away its main advantage; let
-        //    its own processor handle sizing.
-        let loadedIsFastVLM = loadedModelId.map { GemmaLocalModel.from(modelId: $0).isFastVLM } ?? false
-        let resize: CGSize? = (visionImage != nil && !loadedIsFastVLM) ? CGSize(width: 512, height: 512) : nil
-        let userInput = UserInput(chat: chat, processing: .init(resize: resize))
+        let resize: CGSize? = visionImage != nil ? CGSize(width: 512, height: 512) : nil
+        let userInput = UserInput(chat: chat, processing: .init(resize: resize),
+                                  additionalContext: templateContext)
 
         // Tag this generation. If a newer request starts, older ones stop and stay silent —
         // prevents a stale reply (e.g. a previous photo's description) bleeding into a new answer.
@@ -928,10 +784,8 @@ final class GemmaLocalService: ObservableObject {
         guard let container = modelContainer, visionReady else { throw GemmaLocalError.modelNotLoaded }
         guard UIApplication.shared.applicationState != .background else { throw GemmaLocalError.backgrounded }
         guard let ciImage = CIImage(data: jpeg) else { throw GemmaLocalError.badFrame }
-        // Watch frames are ALWAYS bounded to 512 — including FastVLM, which sendMessage keeps at
-        // native resolution. Native res is right when the user asked a question about detail; a
-        // one-line ambient caption doesn't need it, and encode cost scales with resolution.
-        // (Apple's own FastVLM live-captioning demo runs continuous captions with a short-output
+        // Watch frames are bounded to 512: a one-line ambient caption doesn't need more, and encode
+        // cost scales with resolution. (Apple's own FastVLM live-captioning demo runs continuous captions with a short-output
         // prompt rather than high-res input.)
         let userInput = UserInput(
             chat: [
@@ -941,7 +795,8 @@ final class GemmaLocalService: ObservableObject {
                 .init(role: .user, content: prompt + " Output should be brief, about 15 words or less. Only describe what is clearly visible.",
                       images: [.ciImage(ciImage)])
             ],
-            processing: .init(resize: CGSize(width: 512, height: 512))
+            processing: .init(resize: CGSize(width: 512, height: 512)),
+            additionalContext: templateContext
         )
         let stream = try await container.perform { (context: ModelContext) in
             let lmInput = try await context.processor.prepare(input: userInput)
@@ -1054,7 +909,8 @@ final class GemmaLocalService: ObservableObject {
             routingSession = ChatSession(
                 container,
                 instructions: prompt.stable,
-                generateParameters: GenerateParameters(maxTokens: 200, temperature: 0.3)
+                generateParameters: GenerateParameters(maxTokens: 200, temperature: 0.3),
+                additionalContext: templateContext
             )
             routingSessionKey = key
             seededHistory = true
@@ -1190,7 +1046,7 @@ final class GemmaLocalService: ObservableObject {
                              onPartial: ((String) -> Void)? = nil) async throws -> String {
         guard let container = modelContainer else { throw GemmaLocalError.modelNotLoaded }
         guard UIApplication.shared.applicationState != .background else { throw GemmaLocalError.backgrounded }
-        let userInput = UserInput(chat: messages)
+        let userInput = UserInput(chat: messages, additionalContext: templateContext)
         let stream = try await container.perform { (context: ModelContext) in
             let lmInput = try await context.processor.prepare(input: userInput)
             let params = GenerateParameters(maxTokens: maxTokens, temperature: temperature)

@@ -52,7 +52,7 @@
 ## Features
 
 ### Seven AI Backends — Cloud or Fully On-Device
-- **Local (MLX)**: A **choice of on-device models** via Apple MLX — Qwen 2.5 (0.5B/3B), Gemma 2 2B, Gemma 4 E2B, SmolVLM2 2.2B — so you can trade capability for memory/speed. Private, offline, **zero API cost**. Pick **SmolVLM2** to unlock **on-device vision** — photo Q&A *and* a fully-offline live video mode (see below).
+- **Local (MLX)**: A **choice of on-device models** via Apple MLX — Gemma 4 E2B, Qwen 3.5 0.8B, Bonsai 2 (2B/4B), LFM3-VL 2B, Qwen 2.5 (0.5B/3B), Gemma 2 2B — so you can trade capability for memory/speed. Private, offline, **zero API cost**. Pick **Qwen 3.5**, **Bonsai 2** or **LFM3-VL** to unlock **on-device vision** — photo Q&A *and* a fully-offline live video mode (see below).
 - **Apple Intelligence**: Apple's on-device Foundation Model (iOS 26+). **No download, no memory pressure** (OS-managed), private and offline. Uses guided generation + Apple's native tool-calling.
 - **OpenClaw**: Wake word activation, 56+ tools, task execution via WebSocket
 - **Gemini Live**: Real-time voice + vision with native audio streaming
@@ -64,10 +64,10 @@
 Say **"Ok Vision, start video stream"** to enter a live mode where the glasses camera stays on and the AI answers questions about what you're seeing. Ask freely — no wake word between questions — until you say **"stop video"**. Live video routes to whichever backend you've selected:
 - **Gemini Live** — native continuous audio + 1fps video (cloud).
 - **OpenAI** — the **Realtime API** (`gpt-realtime`): streaming voice + camera frames over WebSocket. Uses the same OpenAI key/base URL you already set (so OpenAI-compatible gateways work too).
-- **Local (SmolVLM2)** — **fully on-device** live video: Apple speech-to-text in, on-device SmolVLM2 answers on the latest frame, spoken back with your chosen voice. **No cloud, no cost, works with no signal.**
+- **Local (vision model)** — **fully on-device** live video: Apple speech-to-text in, an on-device vision model answers on the latest frame, spoken back with your chosen voice. **No cloud, no cost, works with no signal.**
 
-### On-Device Photos (SmolVLM2)
-With **SmolVLM2** selected as your local model, **"Ok Vision, take a photo and tell me what this is"** captures a frame from the glasses and answers **entirely on-device** — nothing leaves the phone. Other local models stay text-only and hand camera questions to a cloud backend. (Images are resized on-device to keep the vision encoder within iOS memory limits.)
+### On-Device Photos
+With **Qwen 3.5**, **Bonsai 2** or **LFM3-VL** selected as your local model, **"Ok Vision, take a photo and tell me what this is"** captures a frame from the glasses and answers **entirely on-device** — nothing leaves the phone. Other local models stay text-only and hand camera questions to a cloud backend. (Images are resized on-device to keep the vision encoder within iOS memory limits.)
 
 ### Natural Voices — On-Device or Cloud
 - **Kokoro**: a **natural, offline, private voice** (Kokoro-82M) running on-device via MLX.
@@ -150,7 +150,7 @@ With **SmolVLM2** selected as your local model, **"Ok Vision, take a photo and t
 | **Voice Assistant** | Tap the orb or say "Ok Vision" — live transcripts, distinct listening/thinking/speaking states |
 | **Settings** | Configure AI backend, web search, glasses, voice control, and advanced options |
 | **AI Backends** | Choose Local (MLX), Apple Intelligence (on-device), OpenClaw (tools), Gemini Live (low latency), OpenAI, Grok, or Hermes |
-| **Local Models** | Download and manage on-device models (Qwen, Gemma, SmolVLM2, FastVLM) with real sizes and one-tap switching |
+| **Local Models** | Download and manage on-device models (Gemma, Qwen, Bonsai, LFM3-VL) with real sizes and one-tap switching |
 
 ---
 
@@ -163,7 +163,7 @@ With **SmolVLM2** selected as your local model, **"Ok Vision, take a photo and t
 - Meta Ray-Ban smart glasses
 - Meta Developer account for glasses registration
 - An AI backend — one of:
-  - **Local (MLX)** — no account/key needed; a choice of on-device models (Bonsai 8B, Qwen 2.5, Gemma, SmolVLM). Runs on a recent iPhone (e.g. 15 Pro/16/17)
+  - **Local (MLX)** — no account/key needed; a choice of on-device models (Gemma 4, Qwen 3.5, Bonsai 2, LFM3-VL). Runs on a recent iPhone (e.g. 15 Pro/16/17)
   - **Apple Intelligence** — no key or download; needs iOS 26+ on an Apple-Intelligence device (iPhone 15 Pro and newer)
   - [OpenClaw](https://github.com/openclaw/openclaw) instance
   - [Gemini API key](https://aistudio.google.com/app/apikey)
@@ -267,9 +267,9 @@ Full instructions, CLI build commands, and troubleshooting: **[SETUP.md](SETUP.m
 2. Settings → AI Backend → **Hermes Settings**: enter the server address and its `API_SERVER_KEY`, then tap **Test Connection**. Or choose **Username & Password** and sign in with your Hermes web UI login
 3. Select **Hermes** as the backend
 
-**For on-device vision (SmolVLM2):**
+**For on-device vision:**
 1. Settings → AI Backend → **Local (MLX)**
-2. Pick **SmolVLM2 2.2B** and tap download (~2.6 GB, one time)
+2. Pick **Qwen 3.5 0.8B** and tap download (~0.6 GB, one time)
 3. Say **"take a photo and tell me what this is"**, or **"start video stream"** — all on-device
 
 ---
@@ -288,7 +288,7 @@ You: "Ok Vision stop"               → Interrupts AI mid-speech
 
 ### Live Video Mode (Gemini · OpenAI · Local)
 
-Works with whichever backend is selected — Gemini Live, OpenAI Realtime, or fully on-device SmolVLM2.
+Works with whichever backend is selected — Gemini Live, OpenAI Realtime, or a fully on-device vision model.
 
 ```
 You: "Ok Vision, start video stream"     → Enters live video mode (uses your selected backend)
@@ -298,14 +298,14 @@ You: "And is this a good deal?"          → Keep asking — no wake word needed
 You: "Stop video"                        → Exits live video mode
 ```
 
-> On the **Local (SmolVLM2)** backend this runs **entirely on-device** (speak toward the phone; audio and vision never leave it). On **Gemini/OpenAI** the camera frames stream to the cloud provider.
+> On the **Local** backend this runs **entirely on-device** (speak toward the phone; audio and vision never leave it). On **Gemini/OpenAI** the camera frames stream to the cloud provider.
 
-### On-Device Photo (SmolVLM2)
+### On-Device Photo
 
 ```
-[Select Local → SmolVLM2 in Settings]
+[Select Local → Qwen 3.5 0.8B in Settings]
 You: "Ok Vision, take a photo and tell me what this is"
-[Glasses capture a frame → SmolVLM2 answers on-device → spoken reply]
+[Glasses capture a frame → the model answers on-device → spoken reply]
 ```
 
 ### Voice Commands
@@ -314,7 +314,7 @@ You: "Ok Vision, take a photo and tell me what this is"
 |---------|--------|
 | "Ok Vision" | Activate listening (wake word) |
 | "Ok Vision stop" | Stop AI while speaking |
-| "Take a photo" | Capture and analyze view (on-device with SmolVLM2, else cloud) |
+| "Take a photo" | Capture and analyze view (on-device with a local vision model, else cloud) |
 | "What do you see?" | Describe current view |
 | "Remember this person as Sara" | Enroll a face (on-device) |
 | "Who is this?" | Identify the person in view (on-device) |
@@ -328,7 +328,7 @@ You: "Ok Vision, take a photo and tell me what this is"
 | "Start taking notes" … "Stop taking notes" | Meeting notes: transcript + summary with decisions and action items |
 | "Notes lena shuru karo" … "Notes band karo" / "नोट्स बंद करो" | Meeting notes in Hinglish or Hindi |
 | "What did we decide in the meeting?" / "What are my action items?" | Ask about recorded meetings |
-| "Start video stream" | Enter live video mode (Gemini / OpenAI Realtime / on-device SmolVLM2) |
+| "Start video stream" | Enter live video mode (Gemini / OpenAI Realtime / on-device vision model) |
 | "Stop video" | Exit live video mode |
 | "Slash usage" / "Slash model GPT five point five" | Run a Hermes slash command or skill (Hermes, username & password) |
 | "Yes" / "No" | Answer when Hermes asks before a risky command |
@@ -341,7 +341,7 @@ You: "Ok Vision, take a photo and tell me what this is"
 
 | Backend | Voice | Vision | Cost / Privacy | Best For |
 |---------|-------|--------|----------------|----------|
-| **Local (MLX)** | Wake word + Apple STT | **On-device** photo + live video (SmolVLM2); else via a cloud backend | Free · **fully on-device** | Private chat, face commands, **offline vision** — pick Qwen/Gemma/SmolVLM |
+| **Local (MLX)** | Wake word + Apple STT | **On-device** photo + live video (vision models); else via a cloud backend | Free · **fully on-device** | Private chat, face commands, **offline vision** — pick Qwen 3.5, Bonsai 2 or LFM3-VL |
 | **Apple Intelligence** | Wake word + Apple STT | via a cloud backend | Free · **on-device, no download** | Private chat on iOS 26+ devices, lowest setup |
 | **OpenClaw** | Wake word + Apple STT | Photo on request | Self-hosted | Tasks, 56+ tools, control |
 | **Gemini Live** | Native VAD (always on) | Continuous 1fps video | Cloud API | Natural, low-latency conversation |
@@ -349,7 +349,7 @@ You: "Ok Vision, take a photo and tell me what this is"
 | **Grok** | Wake word + Apple STT | Photo on request | Cloud API · or SuperGrok subscription | Fast cloud answers; pairs with the Grok voice |
 | **Hermes** | Wake word + Apple STT | Photo on request | Self-hosted | Real work on your server: its tools, memory, skills and slash commands |
 
-Face recognition, web search, and conversation memory all run on the **on-device** backends (Gemma, Apple) — private, no photos or queries leave your phone unless you pick a cloud backend. With **SmolVLM2**, photo Q&A and live video are on-device too.
+Face recognition, web search, and conversation memory all run on the **on-device** backends (Gemma, Apple) — private, no photos or queries leave your phone unless you pick a cloud backend. With a local vision model, photo Q&A and live video are on-device too.
 
 ---
 
@@ -359,7 +359,7 @@ Face recognition, web search, and conversation memory all run on the **on-device
 | Setting | Description |
 |---------|-------------|
 | **AI Backend** | Choose Local (MLX), Apple Intelligence, OpenClaw, Gemini Live, OpenAI, Grok, or Hermes |
-| **Local (MLX)** | Pick a model (Bonsai 8B, Qwen 2.5, Gemma, SmolVLM), download it, or **delete to reclaim storage**. **Bonsai 8B** is an 8B model in 1.28 GB; **SmolVLM2** adds on-device photo + live video |
+| **Local (MLX)** | Pick a model, download it, or **delete to reclaim storage**. **Gemma 4 E2B** is best at voice commands; **Qwen 3.5 0.8B** is the lightest with on-device photo + live video. **LFM3-VL** is licensed for commercial use only below $10M annual revenue |
 | **Apple Intelligence** | On-device model status (no key or download needed; iOS 26+) |
 | **Web Search** | **Tavily** key for real live results (news/prices/scores); optional **Keenable** toggle (key optional); DuckDuckGo fallback |
 | **OpenClaw Gateway** | WebSocket URL (e.g., `wss://localhost:18789`) |
@@ -586,7 +586,7 @@ MIT License - see [LICENSE](LICENSE) for details.
 ## Acknowledgments
 
 - [Meta Wearables DAT SDK](https://github.com/facebook/meta-wearables-dat-ios) - Glasses integration
-- [Apple MLX](https://github.com/ml-explore/mlx-swift-lm) - On-device model inference (Qwen, Gemma, SmolVLM)
+- [Apple MLX](https://github.com/ml-explore/mlx-swift-lm) - On-device model inference (Gemma, Qwen, Bonsai, LFM3-VL)
 - [Kokoro TTS](https://github.com/mlalma/kokoro-ios) - On-device neural voice (Kokoro-82M via MLX)
 - [Apple Foundation Models](https://developer.apple.com/documentation/foundationmodels) - On-device Apple Intelligence
 - [Google Gemini](https://ai.google.dev) - Live audio/video AI

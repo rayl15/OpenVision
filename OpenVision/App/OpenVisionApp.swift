@@ -28,6 +28,7 @@ struct OpenVisionApp: App {
         // Caches under storage pressure, which silently deleted downloaded model weights (the app
         // then re-downloaded ~GBs at "connecting…" time). Must run before any HubClient exists.
         GemmaLocalService.bootstrapModelStore()
+        GemmaLocalService.migrateRetiredSelection()
 
         // Initialize Meta Wearables SDK
         do {
