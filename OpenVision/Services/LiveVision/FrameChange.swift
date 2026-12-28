@@ -2,7 +2,7 @@
 // Pure gating logic for the continuous live-vision loop: when is a frame worth describing, and
 // when is a description worth saying out loud.
 //
-// The loop's economics: FastVLM inference costs ~1-2s of GPU per frame and speech costs GPU
+// The loop's economics: on-device vision costs ~1-2s of GPU per frame and speech costs GPU
 // contention on top (measured: decode drops ~40% while Kokoro synthesises). Most frames are the
 // same scene, and most fresh descriptions of the same scene differ only in wording — so both
 // gates exist to spend inference and speech ONLY on change. Thresholds were the cheap-to-tune

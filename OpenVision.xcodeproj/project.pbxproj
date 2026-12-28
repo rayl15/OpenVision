@@ -833,7 +833,7 @@
 			packageReferences = (
 				A5A141D31B148DEEEB11F94D /* XCRemoteSwiftPackageReference "FluidAudio" */,
 				F7EEA1ED9999A23C56A77DE0 /* XCRemoteSwiftPackageReference "meta-wearables-dat-ios" */,
-				D98AD91CEE38EF3689DC302C /* XCRemoteSwiftPackageReference "mlx-swift" */,
+				A5C15AFC2EB03FA94C449F4F /* XCRemoteSwiftPackageReference "mlx-swift" */,
 				ECA8A07B405261A27FD7625B /* XCRemoteSwiftPackageReference "mlx-swift-lm" */,
 				15C5A08D3F97FF9BA942B321 /* XCRemoteSwiftPackageReference "swift-huggingface" */,
 				922ADEF49EB5DA6AD8635D76 /* XCRemoteSwiftPackageReference "swift-transformers" */,
@@ -1293,7 +1293,7 @@
 			repositoryURL = "https://github.com/huggingface/swift-transformers.git";
 			requirement = {
 				kind = upToNextMajorVersion;
-				minimumVersion = 1.0.0;
+				minimumVersion = 1.4.0;
 			};
 		};
 		A5A141D31B148DEEEB11F94D /* XCRemoteSwiftPackageReference "FluidAudio" */ = {
@@ -1304,12 +1304,12 @@
 				minimumVersion = 0.15.5;
 			};
 		};
-		D98AD91CEE38EF3689DC302C /* XCRemoteSwiftPackageReference "mlx-swift" */ = {
+		A5C15AFC2EB03FA94C449F4F /* XCRemoteSwiftPackageReference "mlx-swift" */ = {
 			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/PrismML-Eng/mlx-swift.git";
+			repositoryURL = "https://github.com/ml-explore/mlx-swift.git";
 			requirement = {
-				branch = v0.31.6_prism;
-				kind = branch;
+				kind = exactVersion;
+				version = 0.33.1;
 			};
 		};
 		ECA8A07B405261A27FD7625B /* XCRemoteSwiftPackageReference "mlx-swift-lm" */ = {
@@ -1317,7 +1317,7 @@
 			repositoryURL = "https://github.com/ml-explore/mlx-swift-lm.git";
 			requirement = {
 				kind = revision;
-				revision = 14414441fa44f45eee35a61e9fa0bab577cf9734;
+				revision = e1862000dc1abe22317b907bf56ca84e1d23ee01;
 			};
 		};
 		F7EEA1ED9999A23C56A77DE0 /* XCRemoteSwiftPackageReference "meta-wearables-dat-ios" */ = {

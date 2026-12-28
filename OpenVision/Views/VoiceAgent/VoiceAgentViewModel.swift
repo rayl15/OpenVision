@@ -968,7 +968,7 @@ final class VoiceAgentViewModel: ObservableObject {
         }
 
         // Vision-phrased questions OUTSIDE live mode must never reach the local model text-only:
-        // FastVLM answered "please upload an image", that refusal entered conversation history,
+        // a small vision model answered "please upload an image", that refusal entered conversation history,
         // and the model then parroted it on every later vision turn — image attached or not.
         // Photo-capture phrasings ("take a photo and...") are handled elsewhere and unaffected;
         // this catches the bare "what do you see" style, which has no image source outside live
@@ -994,7 +994,7 @@ final class VoiceAgentViewModel: ObservableObject {
         // If in live video mode, route by which live backend is driving it.
         if isLiveVideoMode {
             if activeLiveService == nil {
-                // Local (SmolVLM2) live mode: STT is the input path, so every command lands here.
+                // Local live mode: STT is the input path, so every command lands here.
                 // Answer it against the latest glasses frame.
                 await handleLocalLiveVideoCommand(command)
             } else if activeLiveService === geminiLive {
@@ -1150,7 +1150,7 @@ final class VoiceAgentViewModel: ObservableObject {
             return
         }
 
-        // Fully on-device live video: with SmolVLM2 loaded as the local backend, keep the glasses
+        // Fully on-device live video: with a vision model loaded as the local backend, keep the glasses
         // camera streaming and answer each spoken question against the latest frame. No cloud,
         // no WebSocket — Apple STT keeps listening and the reply is spoken via the selected TTS.
         if settingsManager.settings.aiBackend == .localGemma && GemmaLocalService.shared.visionReady {
@@ -1264,12 +1264,12 @@ final class VoiceAgentViewModel: ObservableObject {
         return nil
     }
 
-    /// Fully on-device live video (SmolVLM2). Unlike the cloud modes, audio stays on the normal
+    /// Fully on-device live video. Unlike the cloud modes, audio stays on the normal
     /// Apple STT path — we just keep the glasses camera streaming and mark the mode active, so
     /// each spoken question is answered against the latest frame (see sendCommand). Replies
     /// speak through the selected TTS engine as usual.
     private func startLocalLiveVideoMode() async {
-        print("[VoiceAgent] Starting local live video mode (SmolVLM2)...")
+        print("[VoiceAgent] Starting local live video mode...")
 
         if !glassesManager.isStreaming {
             await glassesManager.startStreaming()
@@ -2039,15 +2039,15 @@ final class VoiceAgentViewModel: ObservableObject {
     private func handleLocalCommand(_ command: String, llm: LocalTextLLM, isPhotoCommand: Bool) async {
         let generation = conversationGeneration
         if isPhotoCommand {
-            // SmolVLM2 handles photos fully on-device; other local models are text-only
+            // Vision models handle photos fully on-device; other local models are text-only
             // (Gemma E2B's vision hit the jetsam limit — see GemmaLocalModel.supportsOnDeviceVision).
             if settingsManager.settings.aiBackend == .localGemma && GemmaLocalService.shared.visionReady {
-                print("[VoiceAgent] Photo command on local SmolVLM2 — capturing...")
+                print("[VoiceAgent] Photo command on local vision model — capturing...")
                 await captureAndSendPhoto(withPrompt: command)
                 return
             }
             agentState = isSessionActive ? .listening : .idle
-            speakResponse("This on-device model is text only. For camera questions, select SmolVLM2 as your local model, or switch to Gemini or OpenClaw in Settings.")
+            speakResponse("This on-device model is text only. For camera questions, select Qwen 3.5 as your local model, or switch to Gemini or OpenClaw in Settings.")
             return
         }
         // Route the command. With Apple TTS, stream the answer: speak sentences as they generate.
@@ -2634,7 +2634,7 @@ enum TextChunking {
     /// `lastSentenceBoundary` (terminator followed by a break, or newline). Chunks are trimmed;
     /// empties dropped; text after the last terminator is included as a final chunk.
     /// Used by Kokoro TTS to synthesize per-sentence — one long reply in a single MLX pass
-    /// spikes memory proportional to its length (jetsam risk next to SmolVLM2).
+    /// spikes memory proportional to its length (jetsam risk next to a large local model).
     static func sentences(_ s: String) -> [String] {
         let terminators: Set<Character> = [".", "!", "?"]
         var result: [String] = []

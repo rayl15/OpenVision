@@ -48,7 +48,7 @@ body:
     id: model
     attributes:
       label: Local model (if applicable)
-      placeholder: SmolVLM2 2.2B / FastVLM 0.5B / Qwen 2.5 3B …
+      placeholder: Gemma 4 E2B / Qwen 3.5 0.8B / Bonsai 2 4B …
   - type: textarea
     id: logs
     attributes:
