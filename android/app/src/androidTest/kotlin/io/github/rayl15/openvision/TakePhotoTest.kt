@@ -20,6 +20,7 @@ import com.meta.wearable.dat.mockdevice.MockDeviceKit
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -70,14 +71,19 @@ class TakePhotoTest {
         assertEquals(0, logLines("Photo received"))
     }
 
-    /** The emulator has no Meta AI app. This is the real connection path, without the simulation. */
+    /** The real connection path, without the simulation. Skipped on phones that have Meta AI. */
     @Test
     fun connectingWithoutMetaAiShowsAnError() {
+        assumeFalse("Meta AI is installed", isInstalled("com.facebook.stella"))
         compose.waitUntilExactlyOneExists(hasTestTag("connect") and isEnabled(), 10_000)
         compose.onNodeWithTag("connect").performClick()
         compose.waitUntilExactlyOneExists(hasTestTag("error"), 10_000)
         assertEquals(1, logLines("Failed: Connecting"))
     }
+
+    private fun isInstalled(packageName: String) = runCatching {
+        compose.activity.packageManager.getPackageInfo(packageName, 0)
+    }.isSuccess
 
     private fun connectSimulatedGlasses() {
         compose.waitUntilExactlyOneExists(hasTestTag("use_simulated"), 10_000)

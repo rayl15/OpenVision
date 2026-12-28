@@ -69,7 +69,12 @@ class MainActivity : ComponentActivity() {
         val answer = CompletableDeferred<PermissionStatus>()
         cameraAnswer = answer
         cameraPermission.launch(Permission.CAMERA)
-        return answer.await()
+        return try {
+            answer.await()
+        } finally {
+            // After a timeout, a late answer must not be taken for the next request's.
+            if (cameraAnswer === answer) cameraAnswer = null
+        }
     }
 
     private fun shareLog() {

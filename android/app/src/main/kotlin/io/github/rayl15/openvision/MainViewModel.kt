@@ -10,12 +10,14 @@ import com.meta.wearable.dat.core.types.Permission
 import com.meta.wearable.dat.core.types.PermissionStatus
 import com.meta.wearable.dat.core.types.RegistrationState
 import com.meta.wearable.dat.core.types.WearablesError
+import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class MainUiState(
     val bluetoothAllowed: Boolean = false,
@@ -64,7 +66,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 val current = Wearables.checkPermissionStatus(Permission.CAMERA).getOrNull()
-                val status = if (current == PermissionStatus.Granted) current else requestPermission()
+                val status = if (current == PermissionStatus.Granted) {
+                    current
+                } else {
+                    // Generous, because the user has to read and answer in the Meta AI app.
+                    withTimeoutOrNull(2.minutes) { requestPermission() }
+                        ?: throw GlassesException("The Meta AI app didn't answer the camera request. Try again")
+                }
                 if (status != PermissionStatus.Granted) {
                     throw GlassesException("Camera access was not allowed in the Meta AI app")
                 }
