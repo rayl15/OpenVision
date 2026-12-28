@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OpenVision</string>
+    <string name="intro">Early test build. It connects to your glasses and takes one photo.</string>
+    <string name="status_no_bluetooth">Allow Nearby devices so OpenVision can reach your glasses.</string>
+    <string name="status_unavailable">The Meta AI app isn\'t ready. Install it, pair your glasses and turn on Developer Mode.</string>
+    <string name="status_not_connected">Glasses not connected</string>
+    <string name="status_connecting">Waiting for the Meta AI app…</string>
+    <string name="status_connected">Connected to Meta AI</string>
+    <string name="allow_bluetooth">Allow Nearby devices</string>
+    <string name="connect">Connect glasses</string>
+    <string name="take_photo">Take a photo</string>
+    <string name="taking_photo">Taking a photo…</string>
+    <string name="use_simulated">Use simulated glasses</string>
+    <string name="share_log">Share log</string>
+    <string name="log_title">Log</string>
+    <string name="photo_description">Photo from the glasses</string>
+</resources>
