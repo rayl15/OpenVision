@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - On-device models run on the official MLX (0.33.1) instead of PrismML's fork
+- Building from source needs Xcode 27 or later, and CI builds with it
 
 ### Removed
 - **SmolVLM2, FastVLM and Bonsai 8B**. SmolVLM2 crashes on the new MLX, FastVLM's license is research-only, and Bonsai 2 replaces Bonsai 8B. Their downloads are deleted on first launch to free the space, and if one was selected the app switches to Qwen 3.5 0.8B or Bonsai 2 4B (download it in Settings → Local Models)

@@ -158,7 +158,7 @@ With **Qwen 3.5**, **Bonsai 2** or **LFM3-VL** selected as your local model, **"
 
 ### Prerequisites
 
-- macOS with Xcode 15+
+- macOS with Xcode 27+
 - Physical iOS 18+ device (simulator doesn't support Bluetooth; on-device MLX models need iOS 18)
 - Meta Ray-Ban smart glasses
 - Meta Developer account for glasses registration

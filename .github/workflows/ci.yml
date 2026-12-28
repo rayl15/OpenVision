@@ -7,7 +7,7 @@ name: CI
 # or on-device MLX).
 #
 # Standard GitHub-hosted macOS runners are free for public repositories. Keep this on the
-# plain `macos-*` labels — "larger" runners are billed even for public repos.
+# plain `macos-*` / `xcode-*` labels — "larger" runners (`-large`, `-xlarge`) are billed even for public repos.
 
 on:
   pull_request:
@@ -21,13 +21,14 @@ concurrency:
 env:
   # Pin the Xcode on the image so a runner image update can't change the SDK underneath a PR.
   # Bump deliberately (and check the pinned mlx-swift-lm still compiles) when moving to a new
-  # Xcode. Xcode 27 is not on GitHub's images yet; see actions/runner-images.
-  DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+  # Xcode. Xcode 27 is the minimum: 26.6's compiler fails on mlx-swift-lm's ChatSession.swift.
+  # Installed versions are listed in actions/runner-images.
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
 
 jobs:
   build:
     name: Build app + tests (iOS device, unsigned)
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7

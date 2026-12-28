@@ -21,7 +21,7 @@ Complete step-by-step guide to set up and run OpenVision.
 
 ### Required
 - **Mac** with macOS 13.0 (Ventura) or later
-- **Xcode 15.0** or later
+- **Xcode 27.0** or later
 - **iOS device** running iOS 16.0+ (simulator doesn't support Bluetooth)
 - **Apple Developer Account** (free or paid)
 - **[XcodeGen](https://github.com/yonaskolb/XcodeGen)** — `brew install xcodegen`. The Xcode
