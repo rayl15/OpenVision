@@ -333,11 +333,12 @@ final class GeminiLiveService: ObservableObject {
     // MARK: - Send Video
 
     /// Send video frame to Gemini (throttled)
-    func sendVideoFrame(imageData: Data) {
+    func sendVideoFrame(encodeJPEG: () -> Data?) {
         guard connectionState.isUsable else { return }
 
         let now = Date()
         guard now.timeIntervalSince(lastFrameTime) >= frameInterval else { return }
+        guard let imageData = encodeJPEG() else { return }
         lastFrameTime = now
 
         let message: [String: Any] = [
