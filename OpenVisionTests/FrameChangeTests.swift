@@ -73,3 +73,47 @@ final class FrameChangeTests: XCTestCase {
             lastSpoken: "a man sitting at a desk using a laptop"))
     }
 }
+
+// MARK: - Cloud Live Video
+
+final class LiveVideoEncodingTests: XCTestCase {
+    @MainActor
+    func testDisconnectedServicesSkipEncoding() {
+        let services: [any LiveVideoService] = [GeminiLiveService.shared, OpenAIRealtimeService.shared]
+        for service in services {
+            service.sendVideoFrame {
+                XCTFail("A disconnected service requested a JPEG")
+                return nil
+            }
+        }
+    }
+
+    @MainActor
+    func testOpenAISkipsSpeechAndRetriesFailedEncoding() {
+        let service = OpenAIRealtimeService.shared
+        let savedState = service.connectionState
+        let wasSpeaking = service.isModelSpeaking
+        defer {
+            service.connectionState = savedState
+            service.isModelSpeaking = wasSpeaking
+        }
+
+        // Synchronous on the main actor. Returning nil keeps the test off the network.
+        service.connectionState = .connected
+        service.isModelSpeaking = true
+        service.sendVideoFrame {
+            XCTFail("A frame was requested during model speech")
+            return nil
+        }
+
+        service.isModelSpeaking = false
+        var attempts = 0
+        for _ in 0..<2 {
+            service.sendVideoFrame {
+                attempts += 1
+                return nil
+            }
+        }
+        XCTAssertEqual(attempts, 2, "A failed encode must leave the time slot available")
+    }
+}
