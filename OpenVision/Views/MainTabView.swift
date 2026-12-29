@@ -44,6 +44,7 @@ struct MainTabView: View {
     // MARK: - Body
 
     var body: some View {
+        @Bindable var pairing = glassesManager.pairing
         TabView(selection: $selectedTab) {
             // Voice Agent Tab
             VoiceAgentView()
@@ -74,6 +75,14 @@ struct MainTabView: View {
                 .tag(Tab.settings)
         }
         .tint(Theme.accent)
+        // Both a voice request and Settings → Glasses can start the camera.
+        .alert("Pair glasses with Wi-Fi Aware?", isPresented: $pairing.showingPrompt,
+               presenting: pairing.prompt) { prompt in
+            Button("Pair Glasses") { pairing.answer(prompt.id, pair: true) }
+            Button("Use Hotspot", role: .cancel) { pairing.answer(prompt.id, pair: false) }
+        } message: { prompt in
+            Text("Pairing code: \(prompt.code.map(String.init).joined(separator: " ")). Remember it for the iPhone prompt. Pair to stay on Wi-Fi, or use the glasses hotspot. The code expires in one minute.")
+        }
         .onAppear {
             // Customize tab bar appearance for dark mode
             let appearance = UITabBarAppearance()

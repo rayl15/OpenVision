@@ -8,9 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Experimental Wi-Fi Aware camera pairing on supported devices running iOS 26.5 or later. The iPhone can stay on its usual Wi-Fi while streaming from the glasses. See [setup and fallback](SETUP.md#test-wi-fi-aware-experimental).
 - **New on-device models**: Qwen 3.5 0.8B, Bonsai 2 2B, Bonsai 2 4B and LFM3-VL 2B, all with on-device photos and live video
 
 ### Changed
+- Updated Meta Wearables DAT from 0.9.0 to 1.2.0. Signing profiles need Wi-Fi Aware (Subscribe) and Hotspot Configuration for both connection methods.
 - On-device models run on the official MLX (0.33.1) instead of PrismML's fork
 - Building from source needs Xcode 27 or later, and CI builds with it
 

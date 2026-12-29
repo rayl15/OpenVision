@@ -2169,6 +2169,7 @@ final class VoiceAgentViewModel: ObservableObject {
     private func currentGlassesImage() async -> UIImage? {
         guard glassesManager.isRegistered else { return nil }
         if !glassesManager.isStreaming { await glassesManager.startStreaming() }
+        await glassesManager.waitForCameraLink()
         var frame: UIImage?
         for _ in 0..<40 {   // up to ~4s for a fresh frame
             if let f = glassesManager.lastFrame { frame = f; break }
@@ -2287,6 +2288,7 @@ final class VoiceAgentViewModel: ObservableObject {
         }
         // Wait for a NEW frame (clear first so we don't reuse a stale one).
         glassesManager.lastFrame = nil
+        await glassesManager.waitForCameraLink()
         for _ in 0..<25 { // up to ~2.5s
             if let f = glassesManager.lastFrame {
                 NSLog("[OV] fresh live frame acquired")
@@ -2294,12 +2296,15 @@ final class VoiceAgentViewModel: ObservableObject {
             }
             try? await Task.sleep(nanoseconds: 100_000_000)
         }
+        // A stop during pairing must not silently reopen the camera.
+        guard !Task.isCancelled, glassesManager.isStreaming else { return nil }
         // Stream appears stalled — restart it once and retry.
         NSLog("[OV] live frame stalled — restarting stream")
         await glassesManager.stopStreaming()
         try? await Task.sleep(nanoseconds: 400_000_000)
         await glassesManager.startStreaming()
         glassesManager.lastFrame = nil
+        await glassesManager.waitForCameraLink()
         for _ in 0..<30 { // up to ~3s
             if let f = glassesManager.lastFrame {
                 NSLog("[OV] fresh live frame acquired after restart")
