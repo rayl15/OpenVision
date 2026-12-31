@@ -42,10 +42,13 @@ final class GlassesManager: ObservableObject {
     /// Error message for UI display
     @Published var errorMessage: String?
 
+    let pairing = GlassesPairing()
+
     // MARK: - Private Properties
 
     private let wearables = Wearables.shared
-    // 0.9.0 camera lifecycle: DeviceSession owns the device link, Camera owns the camera
+    private var pairingTask: Task<Void, Never>?
+    // Camera lifecycle: DeviceSession owns the device link, Camera owns the camera
     // hardware, camera.stream carries frames. Stopping the camera cascades to the stream.
     private var deviceSession: DeviceSession?
     private var camera: Camera?
@@ -76,6 +79,9 @@ final class GlassesManager: ObservableObject {
         print("[GlassesManager] Initializing")
         setupRegistrationListener()
         setupDevicesListener()
+        if #available(iOS 26.5, *) {
+            setupPairingListener()
+        }
     }
 
     // MARK: - Registration
@@ -104,9 +110,7 @@ final class GlassesManager: ObservableObject {
         print("[GlassesManager] Starting unregistration")
 
         // Stop streaming first if active
-        if isStreaming {
-            await stopStreaming()
-        }
+        await stopStreaming()
 
         do {
             try await wearables.startUnregistration()
@@ -245,6 +249,7 @@ final class GlassesManager: ObservableObject {
             }
             camera = cam
 
+            pairing.begin(deviceID: deviceId)
             setupStreamListeners(stream: cam.stream)
             cam.stream.start()
             isStreaming = true
@@ -258,10 +263,23 @@ final class GlassesManager: ObservableObject {
         }
     }
 
+    /// A first-time pairing can outlast a snapshot's 2.5s stall timer. Give DAT
+    /// time to present its prompt and establish the link before starting that timer.
+    func waitForCameraLink() async {
+        guard #available(iOS 26.5, *), let stream = camera?.stream else { return }
+        let start = ContinuousClock.now
+        var wait = GlassesPairing.LinkWait()
+        while isStreaming, camera?.stream === stream, stream.state != .streaming, lastFrame == nil,
+              wait.shouldWait(elapsed: start.duration(to: .now), status: pairing.status) {
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+        }
+    }
+
     /// Stop camera streaming
     func stopStreaming() async {
         guard isStreaming || camera != nil || deviceSession != nil else { return }
 
+        pairing.end()
         print("[GlassesManager] Stopping camera stream")
 
         camera?.stop()          // cascades to the stream
@@ -296,6 +314,31 @@ final class GlassesManager: ObservableObject {
 
     // MARK: - Private Methods
 
+    private func setupPairingListener() {
+        pairingTask = Task { [weak self, wearables] in
+            for await update in wearables.wiFiAwarePairingUpdates {
+                guard let self, !Task.isCancelled else { return }
+                switch update {
+                case .awaitingConfirmation(let handle):
+                    pairing.request(deviceID: handle.deviceIdentifier, code: handle.pairingCode) { pair in
+                        if pair { handle.confirm() } else { handle.cancel() }
+                    }
+                case .finished(let result):
+                    switch result {
+                    case .succeeded(let id):
+                        pairing.finish(deviceID: id, paired: true)
+                    case .failed(let id), .cancelled(let id):
+                        pairing.finish(deviceID: id, paired: false)
+                    @unknown default:
+                        pairing.end()
+                    }
+                @unknown default:
+                    break
+                }
+            }
+        }
+    }
+
     private func setupRegistrationListener() {
         registrationTask = Task {
             for await state in wearables.registrationStateStream() {
@@ -304,6 +347,7 @@ final class GlassesManager: ObservableObject {
                         self.isRegistered = true
                         print("[GlassesManager] Registration state: registered")
                     } else {
+                        self.pairing.end()
                         self.isRegistered = false
                         print("[GlassesManager] Registration state: \(state)")
                     }
@@ -316,6 +360,9 @@ final class GlassesManager: ObservableObject {
         devicesTask = Task {
             for await devices in wearables.devicesStream() {
                 await MainActor.run {
+                    if let current = self.connectedDevice, !devices.contains(current) {
+                        self.pairing.end()
+                    }
                     self.connectedDeviceCount = devices.count
                     self.connectedDevice = devices.first
                     print("[GlassesManager] Devices updated: \(devices.count) connected")
@@ -326,13 +373,15 @@ final class GlassesManager: ObservableObject {
 
     private func setupStreamListeners(stream: MWDATCamera.Stream) {
         // State listener
-        stateListenerToken = stream.statePublisher.listen { [weak self] state in
+        stateListenerToken = stream.statePublisher.listen { [weak self, weak stream] state in
             Task { @MainActor in
+                guard let self, let stream, self.camera?.stream === stream else { return }
                 switch state {
                 case .streaming:
-                    self?.isStreaming = true
+                    self.isStreaming = true
                 case .stopped:
-                    self?.isStreaming = false
+                    self.pairing.end()
+                    self.isStreaming = false
                 default:
                     break
                 }

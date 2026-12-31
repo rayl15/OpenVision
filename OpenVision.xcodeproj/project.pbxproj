@@ -33,6 +33,7 @@
 		361AD2F1AB7C557D47CD125D /* TextChunkingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C05A9A6876CC108B7CEDFDFC /* TextChunkingTests.swift */; };
 		36B8F01F46E7AA5F0BC0CD3C /* SystemMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7FD739C48CC956C36A23897 /* SystemMetrics.swift */; };
 		37787EEECF8236DABFDE4D3D /* OVExceptionCatcher.m in Sources */ = {isa = PBXBuildFile; fileRef = 09CF2D46A856380011EEC513 /* OVExceptionCatcher.m */; };
+		397611003289EAA8298D4307 /* GlassesPairing.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA921585EF6D4AC06FF0478B /* GlassesPairing.swift */; };
 		3A3AC3A91A768EAE0B643B95 /* VoiceSelectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1FEE8399255B598700D2F1F /* VoiceSelectionView.swift */; };
 		3CEB0ABE3CA96726C9FC7C3F /* AppleIntelligenceSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BDBCEE6B3B8DF551525A4DA /* AppleIntelligenceSettingsView.swift */; };
 		3D871EEF1178A47F4999C7F2 /* AdditionalInstructionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 516A0726470BFA8BD9B55F3F /* AdditionalInstructionsView.swift */; };
@@ -89,6 +90,7 @@
 		92C71533063AC23805A32861 /* SettingsSecrets.swift in Sources */ = {isa = PBXBuildFile; fileRef = B50F1F8FB3F5F4D700EA591B /* SettingsSecrets.swift */; };
 		9A7811CF026E8DF74F74C2A2 /* FrameChangeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B88E1A3CDAF6C7B3D7DF36FE /* FrameChangeTests.swift */; };
 		9AEDCA81BAF5BD24871A0ACB /* OAuthLoopbackServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = D24498E2857EF4ECE30EC011 /* OAuthLoopbackServer.swift */; };
+		9B16F7CB1E40BB0CE785A532 /* GlassesPairingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5BDE841455DAE3A06069622 /* GlassesPairingTests.swift */; };
 		9B82497FDA3685AA8B96A7CF /* ChatGPTSubscription.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6625D7D26F2BE670A31997A /* ChatGPTSubscription.swift */; };
 		9C57BDC2BF482048DD9EDEBD /* TelemetrySettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CF73163E29BE05564C2F719 /* TelemetrySettingsView.swift */; };
 		9F22C18B7F27BA4652C7B242 /* MeetingNotesLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D8B316332B8AA66F888B0CD /* MeetingNotesLogic.swift */; };
@@ -270,8 +272,10 @@
 		DFBB8B07B4970CA5F63B3B2A /* GemmaLocalService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GemmaLocalService.swift; sourceTree = "<group>"; };
 		E1C42DAF5F3F6F1D6E183B1D /* InfluxMetricsSink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InfluxMetricsSink.swift; sourceTree = "<group>"; };
 		E553EFA930E3B93EEA8F0AB6 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		E5BDE841455DAE3A06069622 /* GlassesPairingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlassesPairingTests.swift; sourceTree = "<group>"; };
 		E6327DA000918E311DF6E9B8 /* CloudChat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudChat.swift; sourceTree = "<group>"; };
 		E7752EDE12666E6361064A9F /* SubscriptionAuthTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionAuthTests.swift; sourceTree = "<group>"; };
+		EA921585EF6D4AC06FF0478B /* GlassesPairing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlassesPairing.swift; sourceTree = "<group>"; };
 		EAFCA981F220C3F978645D70 /* OpenClawSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenClawSettingsView.swift; sourceTree = "<group>"; };
 		ED25EC5E800C216965A50F8A /* GlassesSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlassesSettingsView.swift; sourceTree = "<group>"; };
 		EE6C681A43DB7DFF78CFE722 /* ConversationContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationContext.swift; sourceTree = "<group>"; };
@@ -622,6 +626,7 @@
 			children = (
 				9BCCC84E6880175BD83F37FD /* ConversationManager.swift */,
 				8DD25C635E9A37E7D6CA7677 /* GlassesManager.swift */,
+				EA921585EF6D4AC06FF0478B /* GlassesPairing.swift */,
 				ADC230E2AE44E5132DC5AB01 /* SettingsManager.swift */,
 				B50F1F8FB3F5F4D700EA591B /* SettingsSecrets.swift */,
 			);
@@ -716,6 +721,7 @@
 				5D73C5CCFE6382A4B4234D4A /* CloudTTSFallbackTests.swift */,
 				39552315579536D518404FED /* DocumentChunkingTests.swift */,
 				B88E1A3CDAF6C7B3D7DF36FE /* FrameChangeTests.swift */,
+				E5BDE841455DAE3A06069622 /* GlassesPairingTests.swift */,
 				3A5609ACD2D7FE78F322E775 /* GrokTests.swift */,
 				641FA355FB2C0B37F5575730 /* HermesTests.swift */,
 				511CA0DD16C8C901BA10C6C3 /* KeenableSearchTests.swift */,
@@ -894,6 +900,7 @@
 				8A6467FB1A9E725FBEF8B262 /* CloudTTSFallbackTests.swift in Sources */,
 				E9628B20FB4654FBBFC61EF9 /* DocumentChunkingTests.swift in Sources */,
 				9A7811CF026E8DF74F74C2A2 /* FrameChangeTests.swift in Sources */,
+				9B16F7CB1E40BB0CE785A532 /* GlassesPairingTests.swift in Sources */,
 				41DD47E61F53A95E861466C1 /* GrokTests.swift in Sources */,
 				2241E9878F41D5D5856C9502 /* HermesTests.swift in Sources */,
 				4A70BBFF4A4F7922803AA4AC /* KeenableSearchTests.swift in Sources */,
@@ -949,6 +956,7 @@
 				313177DDBE794549925682FA /* GemmaSettingsView.swift in Sources */,
 				587295A93FA82DEBB18139BB /* GlassCard.swift in Sources */,
 				BE99A2B1118292BBC7E1FC59 /* GlassesManager.swift in Sources */,
+				397611003289EAA8298D4307 /* GlassesPairing.swift in Sources */,
 				E93E2788532682366707A34D /* GlassesSettingsView.swift in Sources */,
 				FED4796E980F43C3C55F04B0 /* GrokService.swift in Sources */,
 				91FCB6DAB24AAC4CC4CA9A47 /* GrokSettingsView.swift in Sources */,
@@ -1325,7 +1333,7 @@
 			repositoryURL = "https://github.com/facebook/meta-wearables-dat-ios";
 			requirement = {
 				kind = exactVersion;
-				version = 0.9.0;
+				version = 1.2.0;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */

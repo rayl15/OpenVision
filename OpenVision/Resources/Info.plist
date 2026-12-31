@@ -105,6 +105,26 @@
     <key>NSSpeechRecognitionUsageDescription</key>
     <string>OpenVision uses speech recognition to detect your wake word ("Ok Vision") and transcribe your voice commands.</string>
 
+    <!-- DAT discovers the glasses as a Wi-Fi Aware subscriber on iOS 26.5+. -->
+    <key>NSAccessorySetupKitSupports</key>
+    <array>
+        <string>WiFi</string>
+    </array>
+    <key>WiFiAwareServices</key>
+    <dict>
+        <key>_meta-datax._tcp</key>
+        <dict>
+            <key>Subscribable</key>
+            <dict/>
+        </dict>
+    </dict>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>OpenVision connects to your glasses over Wi-Fi to receive photos and live video.</string>
+    <key>NSBonjourServices</key>
+    <array>
+        <string>_bonjour._tcp</string>
+    </array>
+
     <!-- Bluetooth for glasses connection -->
     <key>NSBluetoothAlwaysUsageDescription</key>
     <string>OpenVision connects to your Meta Ray-Ban glasses via Bluetooth to access the camera and microphone.</string>

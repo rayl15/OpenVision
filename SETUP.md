@@ -137,7 +137,7 @@ APP_LINK_URL_SCHEME = openvision
 The Meta Wearables Device Access Toolkit (DAT) SDK is required for glasses integration.
 
 **Nothing to do — this is already wired up.** `project.yml` declares the SDK
-(`https://github.com/facebook/meta-wearables-dat-ios`, pinned to `0.4.0`) and pulls in
+(`https://github.com/facebook/meta-wearables-dat-ios`, pinned to `1.2.0`) and pulls in
 `MWDATCore` + `MWDATCamera`, so `xcodegen generate` and a build resolve it for you.
 
 > The pin is deliberate: 0.6.0 made `StreamSession.init` inaccessible and 0.7.0 renamed the
@@ -156,7 +156,9 @@ In Xcode, select your target and go to **Signing & Capabilities**:
    - Background fetch
    - Background processing
 
-2. **App Groups** (optional, for sharing data)
+2. **Wi-Fi Aware** with **Subscribe** and **Hotspot Configuration** for the camera. The project includes both entitlements. Refresh your development profile if Xcode reports missing capabilities. If your signing team cannot use Wi-Fi Aware, remove its entitlement and the `WiFiAwareServices` and `NSAccessorySetupKitSupports` entries in `OpenVision/Resources/Info.plist` together. Keep Hotspot Configuration for the fallback when available.
+
+3. **App Groups** (optional, for sharing data)
 
 ### Info.plist Keys
 
@@ -343,6 +345,17 @@ If you have Meta Ray-Ban glasses:
 6. Tap **Install/Update Glasses App** (once per pair of glasses — the glasses end camera sessions
    until their developer component is installed)
 7. Your glasses should now show as "Connected"
+
+### Test Wi-Fi Aware (experimental)
+
+On supported glasses and iPhones running iOS 26.5 or later, [Meta DAT 1.2.0](https://github.com/meta/meta-wearables-dat-ios/blob/1.2.0/CHANGELOG.md) can stream directly from the glasses while the phone stays on its usual Wi-Fi network.
+
+1. Join your usual Wi-Fi, put on the glasses, then tap **Settings → Glasses → Start Camera Stream**. Allow Local Network access if prompted.
+2. If OpenVision displays a code, remember it, tap **Pair Glasses** and follow the iPhone prompt. Only approve your own glasses. You normally pair once. The code disappears when you respond.
+3. Check that video arrives and the phone remains on its usual network. For a stronger check, turn cellular data off temporarily and test a cloud video question. Restore your original cellular setting after testing.
+4. Tap **Stop Camera Stream**. Start the stream again to check that it reconnects.
+
+If you choose **Use Hotspot**, wait about a minute without answering or use an unsupported device, Meta can offer the glasses hotspot instead. Joining it may disconnect the phone from its usual Wi-Fi and use mobile data for cloud requests. Pairing status alone cannot verify the internet route. This change keeps the existing foreground video behavior.
 
 ### Troubleshooting Glasses
 

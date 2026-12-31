@@ -108,13 +108,9 @@ packages:
     url: https://github.com/facebook/meta-wearables-dat-ios
     # Pinned EXACTLY — this SDK rewrites its API most releases, so never float (`from:`).
     #
-    # 0.5.0 -> 0.9.0: device support gates on SDK version. "Blayzer Optics" glasses (issue #55)
-    # enumerate as 0 devices on 0.5.0, which predates that hardware; support for the newer
-    # frames landed in 0.6.0 (Ray-Ban Meta Optics) and 0.8.0 (Meta Glasses). 0.9.0 is the
-    # camera-consolidation API: DeviceSession.addCamera(config:) -> Camera -> camera.stream
-    # (StreamSession/addStream are gone). Requires iOS 17.2+.
-    # MUST be regression-tested on Gen 1/2 glasses (register + stream + HFP mic) before merge.
-    exactVersion: "0.9.0"
+    # 1.2.0 adds Wi-Fi Aware pairing. Keep the iOS 18 deployment target and
+    # regression-test registration, streaming and HFP on Gen 1/2 before merging.
+    exactVersion: "1.2.0"
   # Official MLX. Until Dec 2026 this was PrismML's fork, needed for its 1-bit kernels; those
   # are upstream now (bits 1...6 and 8). Declared at the ROOT so mlx-swift-lm and the three vendored
   # packages (Kokoro etc.) all resolve to the same copy. Pinned exactly: Kokoro shares it.

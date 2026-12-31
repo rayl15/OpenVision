@@ -111,6 +111,17 @@ struct GlassesSettingsView: View {
                                 .foregroundColor(.secondary)
                         }
                     }
+
+                    switch glassesManager.pairing.status {
+                    case .pairing:
+                        Text("Finish Wi-Fi Aware pairing in the iPhone prompt.")
+                    case .paired:
+                        Label("Wi-Fi Aware paired", systemImage: "checkmark.circle")
+                    case .fallback:
+                        Text("Wi-Fi Aware did not pair. Meta may offer the glasses hotspot.")
+                    case .idle, .awaitingConfirmation:
+                        EmptyView()
+                    }
                 } header: {
                     Text("Device Status")
                 }
