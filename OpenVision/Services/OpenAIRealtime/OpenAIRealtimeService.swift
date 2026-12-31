@@ -30,7 +30,8 @@ protocol LiveVideoService: AnyObject {
     func disconnect() async
     func reconnect() async throws
     func sendAudio(data: Data)
-    func sendVideoFrame(imageData: Data)
+    /// Encode synchronously only after checking connection state and frame rate.
+    func sendVideoFrame(encodeJPEG: () -> Data?)
 }
 
 /// OpenAI Realtime WebSocket Service
@@ -276,11 +277,12 @@ final class OpenAIRealtimeService: ObservableObject, LiveVideoService {
 
     // MARK: - Send Video
 
-    func sendVideoFrame(imageData: Data) {
+    func sendVideoFrame(encodeJPEG: () -> Data?) {
         guard connectionState.isUsable, !isModelSpeaking else { return }
 
         let now = Date()
         guard now.timeIntervalSince(lastFrameTime) >= frameInterval else { return }
+        guard let imageData = encodeJPEG() else { return }
         lastFrameTime = now
 
         // Add the frame as an image message. It becomes visual context for the model's next reply;

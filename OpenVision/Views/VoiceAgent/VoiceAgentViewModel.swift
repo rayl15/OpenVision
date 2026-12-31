@@ -1232,9 +1232,7 @@ final class VoiceAgentViewModel: ObservableObject {
 
         // Setup video frame routing to the live backend
         glassesManager.onVideoFrame = { [weak service] image in
-            if let jpegData = image.jpegData(compressionQuality: 0.6) {
-                service?.sendVideoFrame(imageData: jpegData)
-            }
+            service?.sendVideoFrame { image.jpegData(compressionQuality: 0.6) }
         }
 
         isLiveVideoMode = true
