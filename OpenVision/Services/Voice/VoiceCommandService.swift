@@ -300,7 +300,7 @@ final class VoiceCommandService: ObservableObject {
 
         isListening = true
         state = isWakeWordEnabled ? .idle : .listening
-        print("[VoiceCommand] Started listening - audio engine running")
+        print("[VoiceCommand] Started listening - audio engine running (speech stays on phone: \(recognitionRequest.requiresOnDeviceRecognition))")
     }
 
     /// Prime the recognizer for the wake phrase and short-phrase detection. `contextualStrings`
@@ -313,6 +313,10 @@ final class VoiceCommandService: ObservableObject {
         var phrases = ["Ok Vision", "Okay Vision", "Hey Vision", "Vision"]
         if !wakeWord.isEmpty { phrases.insert(wakeWord, at: 0) }
         request.contextualStrings = phrases
+        // Without this, Apple may send the audio to its servers even when the AI backend is local.
+        // Where on-device recognition isn't available, requiring it would leave the app deaf, so
+        // those phones keep Apple's default.
+        request.requiresOnDeviceRecognition = speechRecognizer?.supportsOnDeviceRecognition ?? false
     }
 
     /// SFSpeechRecognizer stops after ~1 minute or when it emits a final result / errors. While
