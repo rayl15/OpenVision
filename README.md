@@ -10,6 +10,12 @@
   <strong>Your glasses. Your AI. Your rules.</strong>
 </p>
 
+<p align="center">
+  <a href="https://openvision.devopstory.com"><strong>Website</strong></a> ·
+  <a href="https://openvision.devopstory.com/get.html">Get the app</a> ·
+  <a href="https://openvision.devopstory.com/sponsors.html">Sponsors</a>
+</p>
+
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Swift 5](https://img.shields.io/badge/Swift-5-orange.svg)](https://swift.org)
 [![iOS 18+](https://img.shields.io/badge/iOS-18+-blue.svg)](https://developer.apple.com/ios/)
