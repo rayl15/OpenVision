@@ -351,6 +351,8 @@ You: "Ok Vision, take a photo and tell me what this is"
 
 Face recognition, web search, and conversation memory all run on the **on-device** backends (Gemma, Apple) — private, no photos or queries leave your phone unless you pick a cloud backend. With a local vision model, photo Q&A and live video are on-device too.
 
+**Your voice:** the wake word and spoken commands use Apple's speech recognition, kept on the phone when the iPhone supports on-device English (US) recognition. If it doesn't, Apple may process that audio on its servers. Gemini Live and OpenAI's live video mode receive your voice directly.
+
 ---
 
 ## Settings
