@@ -30,7 +30,53 @@ protocol LiveVideoService: AnyObject {
     func disconnect() async
     func reconnect() async throws
     func sendAudio(data: Data)
-    func sendVideoFrame(imageData: Data)
+    func resetVideoSampling()
+
+    /// Samples synchronously. An admitted frame returns its asynchronous send task.
+    @discardableResult
+    func sendVideoFrame(thumbnail: () -> [UInt8]?, encodeJPEG: () -> Data?) -> Task<Void, Never>?
+}
+
+/// Serializes sampling and failure handling on the same actor as the live services.
+@MainActor
+final class LiveVideoSender {
+    private var sampler = LiveVideoFrameSampler()
+    private var session = 0
+    private let now: () -> ContinuousClock.Instant
+    private let fps: @MainActor () -> Int
+
+    init(now: @escaping () -> ContinuousClock.Instant, fps: @escaping @MainActor () -> Int) {
+        self.now = now
+        self.fps = fps
+    }
+
+    func reset() {
+        session += 1
+        sampler.reset()
+    }
+
+    func send(
+        thumbnail: () -> [UInt8]?, encodeJPEG: () -> Data?,
+        transmit: @escaping @MainActor (Data) async throws -> Void
+    ) -> Task<Void, Never>? {
+        let rate = fps()
+        let admission = now()
+        guard rate > 0, let jpeg = sampler.select(
+            now: admission, interval: .seconds(1) / rate,
+            thumbnail: thumbnail, encode: encodeJPEG) else { return nil }
+
+        // The positive interval makes the admission instant unique within this session.
+        let currentSession = session
+        return Task { [weak self] in
+            guard let self, self.session == currentSession else { return }
+            do {
+                try await transmit(jpeg)
+            } catch {
+                guard self.session == currentSession else { return }
+                self.sampler.invalidateReference(for: admission)
+            }
+        }
+    }
 }
 
 /// OpenAI Realtime WebSocket Service
@@ -56,10 +102,6 @@ final class OpenAIRealtimeService: ObservableObject, LiveVideoService {
     private var settings: AppSettings { SettingsManager.shared.settings }
     private var apiKey: String { settings.openAIAPIKey }
 
-    private var videoFPS: Int {
-        max(1, settings.geminiVideoFPS)   // reuse the shared "live video fps" preference
-    }
-
     let inputSampleRate = Constants.OpenAIRealtime.inputSampleRate
     let outputSampleRate = Constants.OpenAIRealtime.outputSampleRate
 
@@ -82,12 +124,19 @@ final class OpenAIRealtimeService: ObservableObject, LiveVideoService {
 
     // MARK: - Video Throttling
 
-    private var lastFrameTime: Date = .distantPast
-    private var frameInterval: TimeInterval { 1.0 / Double(videoFPS) }
+    private let videoSender: LiveVideoSender
+    private let videoTransport: (@MainActor ([String: Any]) async throws -> Void)?
 
     // MARK: - Initialization
 
-    private init() {}
+    init(
+        videoClock: @escaping () -> ContinuousClock.Instant = { .now },
+        videoFPS: @escaping @MainActor () -> Int = { SettingsManager.shared.settings.geminiVideoFPS },
+        videoTransport: (@MainActor ([String: Any]) async throws -> Void)? = nil
+    ) {
+        videoSender = LiveVideoSender(now: videoClock, fps: { max(1, videoFPS()) })
+        self.videoTransport = videoTransport
+    }
 
     nonisolated static func mergeInputTranscription(_ current: String, with delta: String) -> String {
         current + delta
@@ -181,6 +230,7 @@ final class OpenAIRealtimeService: ObservableObject, LiveVideoService {
     }
 
     private func closeWebSocket() {
+        resetVideoSampling()
         receiveTask?.cancel()
         receiveTask = nil
         webSocket?.cancel(with: .normalClosure, reason: nil)
@@ -276,13 +326,22 @@ final class OpenAIRealtimeService: ObservableObject, LiveVideoService {
 
     // MARK: - Send Video
 
-    func sendVideoFrame(imageData: Data) {
-        guard connectionState.isUsable, !isModelSpeaking else { return }
+    func resetVideoSampling() {
+        videoSender.reset()
+    }
 
-        let now = Date()
-        guard now.timeIntervalSince(lastFrameTime) >= frameInterval else { return }
-        lastFrameTime = now
+    private var canSendVideo: Bool { connectionState.isUsable && !isModelSpeaking }
 
+    @discardableResult
+    func sendVideoFrame(thumbnail: () -> [UInt8]?, encodeJPEG: () -> Data?) -> Task<Void, Never>? {
+        guard canSendVideo else { return nil }
+        return videoSender.send(thumbnail: thumbnail, encodeJPEG: encodeJPEG) { [weak self] imageData in
+            guard let self, self.canSendVideo else { throw CancellationError() }
+            try await self.sendVideoJPEG(imageData)
+        }
+    }
+
+    private func sendVideoJPEG(_ imageData: Data) async throws {
         // Add the frame as an image message. It becomes visual context for the model's next reply;
         // it does NOT trigger a response on its own (server VAD drives responses off speech).
         let dataURL = "data:image/jpeg;base64,\(imageData.base64EncodedString())"
@@ -296,7 +355,11 @@ final class OpenAIRealtimeService: ObservableObject, LiveVideoService {
                 ]
             ]
         ]
-        Task { try? await sendJSON(message) }
+        if let videoTransport {
+            try await videoTransport(message)
+        } else {
+            try await sendJSON(message)
+        }
     }
 
     // MARK: - Send JSON

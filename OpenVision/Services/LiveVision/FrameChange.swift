@@ -61,3 +61,54 @@ enum FrameChange {
         return similarity(new, lastSpoken) < spokenSimilarityThreshold
     }
 }
+
+// MARK: - Cloud live video
+
+/// One sampler per live session. Admission means a JPEG is ready to enqueue, not that it arrived.
+struct LiveVideoFrameSampler {
+    private static let refreshInterval: Duration = .seconds(5)
+    private static let detailThreshold = 128
+
+    private var lastInspection: ContinuousClock.Instant?
+    private var lastAdmission: ContinuousClock.Instant?
+    private var reference: [UInt8]?
+
+    mutating func reset() {
+        self = LiveVideoFrameSampler()
+    }
+
+    /// Keep the FPS gate after a transport failure. A later admission owns its own reference.
+    mutating func invalidateReference(for admission: ContinuousClock.Instant) {
+        if lastAdmission == admission { reference = nil }
+    }
+
+    mutating func select(
+        now: ContinuousClock.Instant, interval: Duration,
+        thumbnail: () -> [UInt8]?, encode: () -> Data?
+    ) -> Data? {
+        guard interval > .zero else { return nil }
+        if let lastInspection, now - lastInspection < interval { return nil }
+
+        let current = thumbnail()
+        if let lastAdmission, now - lastAdmission < Self.refreshInterval,
+           let reference, let current, !FrameChange.isNewScene(reference, current),
+           !Self.hasChangedDetail(reference, current) {
+            // Throttle inspections even on a skip, but let gradual changes accumulate.
+            lastInspection = now
+            return nil
+        }
+
+        // Failed JPEGs leave the slot open. A missing thumbnail falls back to FPS alone.
+        guard let jpeg = encode() else { return nil }
+        lastInspection = now
+        lastAdmission = now
+        reference = current
+        return jpeg
+    }
+
+    // A small display can change without moving the mean. Require half the gray range
+    // in one cell so moderate edge jitter doesn't keep a static scene at full rate.
+    private static func hasChangedDetail(_ a: [UInt8], _ b: [UInt8]) -> Bool {
+        zip(a, b).contains { abs(Int($0) - Int($1)) >= detailThreshold }
+    }
+}

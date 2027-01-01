@@ -47,10 +47,6 @@ final class GeminiLiveService: ObservableObject {
         SettingsManager.shared.settings.geminiAPIKey
     }
 
-    private var videoFPS: Int {
-        SettingsManager.shared.settings.geminiVideoFPS
-    }
-
     // MARK: - Callbacks
 
     var onTextReceived: ((String) -> Void)?
@@ -71,10 +67,8 @@ final class GeminiLiveService: ObservableObject {
 
     // MARK: - Video Throttling
 
-    private var lastFrameTime: Date = .distantPast
-    private var frameInterval: TimeInterval {
-        1.0 / Double(videoFPS)
-    }
+    private let videoSender: LiveVideoSender
+    private let videoTransport: (@MainActor ([String: Any]) async throws -> Void)?
 
     // MARK: - Latency Tracking
 
@@ -82,7 +76,14 @@ final class GeminiLiveService: ObservableObject {
 
     // MARK: - Initialization
 
-    private init() {}
+    init(
+        videoClock: @escaping () -> ContinuousClock.Instant = { .now },
+        videoFPS: @escaping @MainActor () -> Int = { SettingsManager.shared.settings.geminiVideoFPS },
+        videoTransport: (@MainActor ([String: Any]) async throws -> Void)? = nil
+    ) {
+        videoSender = LiveVideoSender(now: videoClock, fps: videoFPS)
+        self.videoTransport = videoTransport
+    }
 
     // MARK: - Connection
 
@@ -182,6 +183,7 @@ final class GeminiLiveService: ObservableObject {
 
     /// Close WebSocket
     private func closeWebSocket() {
+        resetVideoSampling()
         receiveTask?.cancel()
         receiveTask = nil
 
@@ -332,14 +334,22 @@ final class GeminiLiveService: ObservableObject {
 
     // MARK: - Send Video
 
-    /// Send video frame to Gemini (throttled)
-    func sendVideoFrame(imageData: Data) {
-        guard connectionState.isUsable else { return }
+    func resetVideoSampling() {
+        videoSender.reset()
+    }
 
-        let now = Date()
-        guard now.timeIntervalSince(lastFrameTime) >= frameInterval else { return }
-        lastFrameTime = now
+    private var canSendVideo: Bool { connectionState.isUsable }
 
+    @discardableResult
+    func sendVideoFrame(thumbnail: () -> [UInt8]?, encodeJPEG: () -> Data?) -> Task<Void, Never>? {
+        guard canSendVideo else { return nil }
+        return videoSender.send(thumbnail: thumbnail, encodeJPEG: encodeJPEG) { [weak self] imageData in
+            guard let self, self.canSendVideo else { throw CancellationError() }
+            try await self.sendVideoJPEG(imageData)
+        }
+    }
+
+    private func sendVideoJPEG(_ imageData: Data) async throws {
         let message: [String: Any] = [
             "realtimeInput": [
                 "video": [
@@ -349,8 +359,10 @@ final class GeminiLiveService: ObservableObject {
             ]
         ]
 
-        Task {
-            try? await sendJSON(message)
+        if let videoTransport {
+            try await videoTransport(message)
+        } else {
+            try await sendJSON(message)
         }
     }
 
