@@ -1230,11 +1230,12 @@ final class VoiceAgentViewModel: ObservableObject {
             return
         }
 
-        // Setup video frame routing to the live backend
+        // A voice session may already have the socket open when live video starts.
+        service.resetVideoSampling()
         glassesManager.onVideoFrame = { [weak service] image in
-            if let jpegData = image.jpegData(compressionQuality: 0.6) {
-                service?.sendVideoFrame(imageData: jpegData)
-            }
+            service?.sendVideoFrame(
+                thumbnail: { Self.makeGrayThumbnail(image) },
+                encodeJPEG: { image.jpegData(compressionQuality: 0.6) })
         }
 
         isLiveVideoMode = true
@@ -1619,22 +1620,27 @@ final class VoiceAgentViewModel: ObservableObject {
         }
     }
 
-    /// Downscale to a 16×16 grayscale thumbnail for the scene-change gate. Cheap enough to run
-    /// on every polled frame; the comparison math lives (tested) in FrameChange.
+    /// Keep the local narration loop's black fallback on conversion failure.
     private static func grayThumbnail(_ image: UIImage) -> [UInt8] {
+        makeGrayThumbnail(image) ?? [UInt8](repeating: 0, count: 16 * 16)
+    }
+
+    /// Cloud video needs to distinguish conversion failure from a genuinely black frame.
+    private static func makeGrayThumbnail(_ image: UIImage) -> [UInt8]? {
+        guard let cg = image.cgImage else { return nil }
         let side = 16
         var pixels = [UInt8](repeating: 0, count: side * side)
-        guard let cg = image.cgImage else { return pixels }
         let colorSpace = CGColorSpaceCreateDeviceGray()
-        pixels.withUnsafeMutableBytes { buffer in
+        let rendered = pixels.withUnsafeMutableBytes { buffer -> Bool in
             guard let context = CGContext(
                 data: buffer.baseAddress, width: side, height: side,
                 bitsPerComponent: 8, bytesPerRow: side, space: colorSpace,
-                bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return }
+                bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
             context.interpolationQuality = .low
             context.draw(cg, in: CGRect(x: 0, y: 0, width: side, height: side))
+            return true
         }
-        return pixels
+        return rendered ? pixels : nil
     }
 
     /// Wait a brief `settle` for head motion to stop, then return the freshest camera frame that's

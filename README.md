@@ -62,9 +62,11 @@
 
 ### Live Video — Real-Time Voice + Vision
 Say **"Ok Vision, start video stream"** to enter a live mode where the glasses camera stays on and the AI answers questions about what you're seeing. Ask freely — no wake word between questions — until you say **"stop video"**. Live video routes to whichever backend you've selected:
-- **Gemini Live** — native continuous audio + 1fps video (cloud).
+- **Gemini Live** — native continuous audio and camera frames (cloud).
 - **OpenAI** — the **Realtime API** (`gpt-realtime`): streaming voice + camera frames over WebSocket. Uses the same OpenAI key/base URL you already set (so OpenAI-compatible gateways work too).
 - **Local (vision model)** — **fully on-device** live video: Apple speech-to-text in, an on-device vision model answers on the latest frame, spoken back with your chosen voice. **No cloud, no cost, works with no signal** when the voice is Apple or Kokoro; a Grok or OpenAI voice sends the reply text to that provider.
+
+Gemini Live and OpenAI Realtime check frames up to the configured rate (1 fps by default). They skip similar views and refresh a still scene at the first eligible frame after five seconds. Small details and color-only changes can go unnoticed. The camera keeps running at its usual rate.
 
 ### On-Device Photos
 With **Qwen 3.5**, **Bonsai 2** or **LFM3-VL** selected as your local model, **"Ok Vision, take a photo and tell me what this is"** captures a frame from the glasses and answers **entirely on-device** — nothing leaves the phone. Other local models stay text-only and hand camera questions to a cloud backend. (Images are resized on-device to keep the vision encoder within iOS memory limits.)
@@ -123,7 +125,7 @@ With **Qwen 3.5**, **Bonsai 2** or **LFM3-VL** selected as your local model, **"
 
 ### Glasses Integration
 - Photo capture on voice command ("take a photo")
-- Live video streaming to Gemini (1fps)
+- Live video streaming to Gemini (up to 1 fps by default)
 - Seamless glasses registration via Meta AI app
 
 ### Production-Ready
